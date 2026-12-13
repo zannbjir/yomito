@@ -254,16 +254,6 @@
                     app:layout_constraintStart_toEndOf="@id/button_community_rating"
                     app:layout_constraintTop_toTopOf="@id/button_community_rating" />
 
-                <com.google.android.material.loadingindicator.LoadingIndicator
-                    android:id="@+id/loadingIndicator_community"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginTop="6dp"
-                    app:indicatorSize="24dp"
-                    app:layout_constraintStart_toEndOf="@id/imageView_cover"
-                    app:layout_constraintTop_toBottomOf="@id/chip_favorite" />
-
                 <!--
                     Revealed by the score button. Small icon buttons, so five of them read as one
                     control rather than as a row of tiles.
