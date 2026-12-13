@@ -80,7 +80,7 @@ class WrapShareImage(
 
 		fun shareIntent(context: Context, file: File, year: Int): Intent {
 			val uri = uriFor(context, file)
-			val title = "My $year Reading Wrap"
+			val title = context.getString(R.string.wrap_share_title, year)
 			val send = Intent(Intent.ACTION_SEND)
 				.setType("image/png")
 				.putExtra(Intent.EXTRA_STREAM, uri)

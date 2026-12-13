@@ -220,7 +220,7 @@ fun WrapStory(
 				Column(Modifier.weight(1f)) {
 					Text(stringResource(R.string.wrap), style = MaterialTheme.typography.titleMedium)
 					Text(
-						"${stats.year} · ${index + 1} of ${slides.size}",
+						stringResource(R.string.wrap_story_counter, stats.year, index + 1, slides.size),
 						style = MaterialTheme.typography.labelMedium,
 						color = on.copy(alpha = 0.9f),
 					)

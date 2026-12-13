@@ -34,8 +34,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.wrap.domain.WrapStats
 import org.koitharu.kotatsu.wrap.ui.common.ExpressiveShapes
 import org.koitharu.kotatsu.wrap.ui.common.Reveal
@@ -53,8 +55,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal val SEASONS = listOf("Winter", "Spring", "Summer", "Autumn")
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun IntroSlide(stats: WrapStats, p: Palette, key: Int) {
@@ -67,7 +67,7 @@ internal fun IntroSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Cookie12, p.ghost, 0.9f, -0.12f, 1.0f, turns = -1),
 		),
 	) {
-		Eyebrow("Reading Wrap", p, key)
+		Eyebrow(stringResource(R.string.wrap), p, key)
 		BoxWithConstraints(
 			Modifier
 				.weight(1f)
@@ -106,19 +106,19 @@ internal fun IntroSlide(stats: WrapStats, p: Palette, key: Int) {
 			Text(stats.year.toString(), style = heroStyle("2026").copy(fontSize = heroStyle("2026").fontSize * 0.8f), color = p.onA1)
 		}
 		Reveal(key, delayMillis = 350) {
-			Text("Your year\nin reading", style = MaterialTheme.typography.displayMedium, color = p.on)
+			Text(stringResource(R.string.wrap_intro_title), style = MaterialTheme.typography.displayMedium, color = p.on)
 		}
 		Spacer(Modifier.height(14.dp))
 		Reveal(key, delayMillis = 500) {
 			FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				Sticker("${stats.totalHours.grouped()} hours", p.a1, p.onA1, rotation = -3f)
-				Sticker("${stats.titlesStarted} series", p.a2, p.onA2, rotation = 2f)
-				Sticker("${stats.sourcesUsed} sources", p.a3, p.onA3, rotation = -2f)
+				Sticker(stringResource(R.string.wrap_intro_hours, stats.totalHours.grouped()), p.a1, p.onA1, rotation = -3f)
+				Sticker(stringResource(R.string.wrap_intro_series, stats.titlesStarted), p.a2, p.onA2, rotation = 2f)
+				Sticker(stringResource(R.string.wrap_intro_sources, stats.sourcesUsed), p.a3, p.onA3, rotation = -2f)
 			}
 		}
 		Spacer(Modifier.height(14.dp))
 		Reveal(key, delayMillis = 650) {
-			Text("Tap to step through, hold to pause.", style = MaterialTheme.typography.bodyLarge, color = p.muted)
+			Text(stringResource(R.string.wrap_intro_hint), style = MaterialTheme.typography.bodyLarge, color = p.muted)
 		}
 	}
 }
@@ -134,23 +134,23 @@ internal fun HoursSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Clover4, p.ghost, 0.7f, -0.15f, 0.55f, turns = -1),
 		),
 	) {
-		Eyebrow("Time spent reading", p, key)
+		Eyebrow(stringResource(R.string.wrap_hours_eyebrow), p, key)
 		Spacer(Modifier.height(4.dp))
 		Row(verticalAlignment = Alignment.Bottom) {
 			Text(hours.grouped(), style = heroStyle(stats.totalHours.grouped()), color = p.on)
 			Spacer(Modifier.width(12.dp))
-			Text("hours", style = MaterialTheme.typography.headlineMedium, color = p.muted, modifier = Modifier.padding(bottom = 18.dp))
+			Text(stringResource(R.string.wrap_hours_unit), style = MaterialTheme.typography.headlineMedium, color = p.muted, modifier = Modifier.padding(bottom = 18.dp))
 		}
 		Reveal(key, delayMillis = 450, fromScale = 0.6f) {
-			Sticker("≈ %.1f days of nonstop reading".format(stats.totalMinutes / 1440f), p.a3, p.onA3)
+			Sticker(stringResource(R.string.wrap_hours_days_nonstop, stats.totalMinutes / 1440f), p.a3, p.onA3)
 		}
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 250) {
 			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-				Tile("Per reading day", durationLabel(stats.minutesPerActiveDay), p.a1, p.onA1, Modifier.weight(1f), ExpressiveShapes.Cookie4)
+				Tile(stringResource(R.string.wrap_hours_per_day), durationLabel(stats.minutesPerActiveDay), p.a1, p.onA1, Modifier.weight(1f), ExpressiveShapes.Cookie4)
 				Tile(
-					"Busiest month",
-					"${monthName(stats.peakMonth)} · ${stats.monthlyMinutes[stats.peakMonth] / 60}h",
+					stringResource(R.string.wrap_hours_busiest_month),
+					stringResource(R.string.wrap_month_hours, monthName(stats.peakMonth), stats.monthlyMinutes[stats.peakMonth] / 60),
 					p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.Sunny,
 				)
 			}
@@ -201,7 +201,7 @@ internal fun HoursSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 900) {
 			Text(
-				"You picked up a chapter on ${stats.activeDays} days this year.",
+				stringResource(R.string.wrap_hours_active_days, stats.activeDays),
 				style = MaterialTheme.typography.titleMedium,
 				color = p.on,
 			)
@@ -212,6 +212,12 @@ internal fun HoursSlide(stats: WrapStats, p: Palette, key: Int) {
 @Composable
 internal fun SeasonsSlide(stats: WrapStats, p: Palette, key: Int) {
 	val maxSeason = stats.seasonMinutes.max().coerceAtLeast(1).toFloat()
+	val seasons = listOf(
+		stringResource(R.string.wrap_season_winter),
+		stringResource(R.string.wrap_season_spring),
+		stringResource(R.string.wrap_season_summer),
+		stringResource(R.string.wrap_season_autumn),
+	)
 	val clock = rememberMinuteClock()
 	val shapes = listOf(ExpressiveShapes.Cookie6, ExpressiveShapes.Flower, ExpressiveShapes.Sunny, ExpressiveShapes.Clover4)
 	val fills = listOf(p.a2 to p.onA2, p.a3 to p.onA3, p.a1 to p.onA1, p.a2 to p.onA2)
@@ -219,11 +225,11 @@ internal fun SeasonsSlide(stats: WrapStats, p: Palette, key: Int) {
 		key,
 		listOf(Blob(ExpressiveShapes.Cookie9, p.ghost, 1.1f, 1.1f, -0.05f, turns = 1)),
 	) {
-		Eyebrow("Your seasons", p, key)
+		Eyebrow(stringResource(R.string.wrap_seasons_eyebrow), p, key)
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 80) {
 			Text(
-				"${SEASONS[stats.peakSeason]} was\nyour season.",
+				stringResource(R.string.wrap_seasons_title, seasons[stats.peakSeason]),
 				style = MaterialTheme.typography.displaySmall,
 				color = p.on,
 			)
@@ -252,9 +258,9 @@ internal fun SeasonsSlide(stats: WrapStats, p: Palette, key: Int) {
 								horizontalAlignment = Alignment.CenterHorizontally,
 								modifier = Modifier.graphicsLayer { alpha = pop.coerceIn(0f, 1f) },
 							) {
-								Text(SEASONS[s], style = MaterialTheme.typography.titleMedium, color = fills[s].second)
+								Text(seasons[s], style = MaterialTheme.typography.titleMedium, color = fills[s].second)
 								Text(
-									"${stats.seasonMinutes[s] / 60}h",
+									stringResource(R.string.wrap_hours_short, stats.seasonMinutes[s] / 60),
 									style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
 									color = fills[s].second,
 								)
@@ -269,7 +275,11 @@ internal fun SeasonsSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 900) {
 			Sticker(
-				"Quietest: ${monthName(stats.quietMonth, DateStyle.FULL)} · ${stats.monthlyMinutes[stats.quietMonth] / 60}h",
+				stringResource(
+					R.string.wrap_seasons_quietest,
+					monthName(stats.quietMonth, DateStyle.FULL),
+					stats.monthlyMinutes[stats.quietMonth] / 60,
+				),
 				p.a3, p.onA3,
 			)
 		}
@@ -332,7 +342,7 @@ internal fun ClockSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Cookie4, p.ghost, 0.5f, 1.0f, 0.95f, turns = -1),
 		),
 	) {
-		Eyebrow("When you read", p, key)
+		Eyebrow(stringResource(R.string.wrap_clock_eyebrow), p, key)
 		BoxWithConstraints(
 			Modifier
 				.weight(1f)
@@ -375,15 +385,22 @@ internal fun ClockSlide(stats: WrapStats, p: Palette, key: Int) {
 			)
 		}
 		Reveal(key, delayMillis = 700) {
-			Text("$night% of your reading happened after 22:00.", style = MaterialTheme.typography.headlineSmall, color = p.on)
+			Text(stringResource(R.string.wrap_clock_night, night), style = MaterialTheme.typography.headlineSmall, color = p.on)
 		}
 		Spacer(Modifier.height(14.dp))
 		WeekdayBars(stats, p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 900) {
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				Pill("Peak hour ${hourLabel(stats.peakHour)}", p.a1, p.onA1)
-				Pill(stats.peakWeekday.getDisplayName(DateStyle.FULL, Locale.getDefault()) + "s", p.a2, p.onA2)
+				Pill(stringResource(R.string.wrap_clock_peak_hour, hourLabel(stats.peakHour)), p.a1, p.onA1)
+				Pill(
+					stringResource(
+						R.string.wrap_clock_peak_weekday,
+						stats.peakWeekday.getDisplayName(DateStyle.FULL, Locale.getDefault()),
+					),
+					p.a2,
+					p.onA2,
+				)
 			}
 		}
 	}
@@ -434,7 +451,7 @@ internal fun BingeSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Cookie6, p.ghost, 0.7f, 1.1f, 0.85f, turns = -1),
 		),
 	) {
-		Eyebrow("Biggest binge", p, key)
+		Eyebrow(stringResource(R.string.wrap_binge_eyebrow), p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 60) {
 			Text(
@@ -474,7 +491,7 @@ internal fun BingeSlide(stats: WrapStats, p: Palette, key: Int) {
 					style = heroStyle("4h 12").copy(fontSize = heroStyle("4h 12").fontSize * 0.82f),
 					color = p.onA1,
 				)
-				Text("in one sitting", style = MaterialTheme.typography.titleLarge, color = p.onA1)
+				Text(stringResource(R.string.wrap_binge_in_sitting), style = MaterialTheme.typography.titleLarge, color = p.onA1)
 			}
 		}
 		Reveal(key, delayMillis = 400) {
@@ -485,13 +502,17 @@ internal fun BingeSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 600) {
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				Tile("Chapters", session.chapters.toString(), p.a2, p.onA2, Modifier.weight(1f))
+				Tile(stringResource(R.string.wrap_binge_chapters), session.chapters.toString(), p.a2, p.onA2, Modifier.weight(1f))
 				Tile(
-					"Per chapter",
+					stringResource(R.string.wrap_binge_per_chapter),
 					durationLabel(session.minutes / session.chapters.coerceAtLeast(1)),
 					p.a3, p.onA3, Modifier.weight(1f),
 				)
-				Tile("Movies", "%.1f×".format(session.minutes / 120f), p.faint, p.on, Modifier.weight(1f))
+				Tile(
+					stringResource(R.string.wrap_binge_movies),
+					stringResource(R.string.wrap_binge_movies_value, "%.1f".format(session.minutes / 120f)),
+					p.faint, p.on, Modifier.weight(1f),
+				)
 			}
 		}
 	}
@@ -530,18 +551,24 @@ internal fun StreakSlide(stats: WrapStats, p: Palette, key: Int) {
 		key,
 		listOf(Blob(ExpressiveShapes.Clover4, p.ghost, 0.9f, 1.05f, 0.08f, turns = 1)),
 	) {
-		Eyebrow("Longest streak", p, key)
+		Eyebrow(stringResource(R.string.wrap_streak_eyebrow), p, key)
 		Row(verticalAlignment = Alignment.Bottom) {
 			Text(days.toString(), style = heroStyle(total.toString()), color = p.on)
 			Spacer(Modifier.width(12.dp))
 			Column(Modifier.padding(bottom = 18.dp)) {
-				Text("days\nin a row", style = MaterialTheme.typography.headlineSmall, color = p.muted)
+				Text(stringResource(R.string.wrap_streak_days), style = MaterialTheme.typography.headlineSmall, color = p.muted)
 			}
 		}
 		if (total > 0) {
 			Reveal(key, delayMillis = 200) {
 				Sticker(
-					"${monthName(start.monthValue - 1)} ${start.dayOfMonth} – ${monthName(end.monthValue - 1)} ${end.dayOfMonth}, every single day",
+					stringResource(
+						R.string.wrap_streak_range,
+						monthName(start.monthValue - 1),
+						start.dayOfMonth,
+						monthName(end.monthValue - 1),
+						end.dayOfMonth,
+					),
 					p.a1, p.onA1, rotation = -2f,
 				)
 			}
@@ -551,11 +578,11 @@ internal fun StreakSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 700) {
 			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-				Tile("Reading days", stats.activeDays.toString(), p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.Cookie12)
+				Tile(stringResource(R.string.wrap_streak_reading_days), stats.activeDays.toString(), p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.Cookie12)
 				val big = stats.dateOfDay(stats.biggestDay)
 				Tile(
-					"Biggest day",
-					"${monthName(big.monthValue - 1)} ${big.dayOfMonth}",
+					stringResource(R.string.wrap_streak_biggest_day),
+					stringResource(R.string.wrap_streak_biggest_day_value, monthName(big.monthValue - 1), big.dayOfMonth),
 					p.a3, p.onA3, Modifier.weight(1f), ExpressiveShapes.SoftBurst,
 				)
 			}

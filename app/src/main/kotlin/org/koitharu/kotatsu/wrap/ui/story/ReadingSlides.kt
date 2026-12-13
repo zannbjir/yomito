@@ -34,10 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.wrap.domain.WrapStats
 import org.koitharu.kotatsu.wrap.ui.WrapMotion
 import org.koitharu.kotatsu.wrap.ui.common.ExpressiveShapes
@@ -60,9 +62,9 @@ internal fun VolumeSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Cookie9, p.ghost, 0.8f, -0.2f, 0.75f, turns = -1),
 		),
 	) {
-		Eyebrow("Chapters & pages", p, key)
+		Eyebrow(stringResource(R.string.wrap_volume_eyebrow), p, key)
 		Text(chapters.grouped(), style = heroStyle(stats.chaptersRead.grouped()), color = p.on)
-		Text("chapters read", style = MaterialTheme.typography.headlineSmall, color = p.muted)
+		Text(stringResource(R.string.wrap_volume_chapters_read), style = MaterialTheme.typography.headlineSmall, color = p.muted)
 		Spacer(Modifier.height(8.dp))
 		Reveal(key, delayMillis = 250, fromScale = 0.85f) {
 			Column(
@@ -72,19 +74,23 @@ internal fun VolumeSlide(stats: WrapStats, p: Palette, key: Int) {
 					.padding(20.dp),
 			) {
 				Text(pages.grouped(), style = MaterialTheme.typography.displayMedium, color = p.onA1)
-				Text("pages turned · about ${stats.pagesPerChapter} a chapter", style = MaterialTheme.typography.bodyLarge, color = p.onA1)
+				Text(stringResource(R.string.wrap_volume_pages, stats.pagesPerChapter), style = MaterialTheme.typography.bodyLarge, color = p.onA1)
 			}
 		}
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 400) {
 			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
 				// A tenth of a millimetre per printed page.
-				Tile("Paper stack", "%.1f m".format(stats.pagesRead * 0.0001f), p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.PuffyDiamond)
-				Tile("Speed", "${stats.pagesPerMinute} p/min", p.a3, p.onA3, Modifier.weight(1f), ExpressiveShapes.SoftBurst)
+				Tile(stringResource(R.string.wrap_volume_paper), "%.1f m".format(stats.pagesRead * 0.0001f), p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.PuffyDiamond)
+				Tile(
+					stringResource(R.string.wrap_volume_speed),
+					stringResource(R.string.wrap_volume_speed_value, stats.pagesPerMinute.toString()),
+					p.a3, p.onA3, Modifier.weight(1f), ExpressiveShapes.SoftBurst,
+				)
 			}
 		}
 		Spacer(Modifier.height(16.dp))
-		Text("${stats.titlesFinished} of ${stats.titlesStarted} series finished", style = MaterialTheme.typography.titleMedium, color = p.on)
+		Text(stringResource(R.string.wrap_volume_finished, stats.titlesFinished, stats.titlesStarted), style = MaterialTheme.typography.titleMedium, color = p.on)
 		Spacer(Modifier.height(10.dp))
 		// One cookie per series started; the finished ones light up first.
 		BoxWithConstraints(
@@ -127,7 +133,7 @@ internal fun TopTitleSlide(stats: WrapStats, p: Palette, key: Int) {
 	val badge by rememberSpringIn(key, delayMillis = 450, bouncy = true)
 	val sun by rememberSpringIn(key, delayMillis = 50, bouncy = true)
 	SlideFrame(key, listOf(Blob(ExpressiveShapes.Cookie12, p.ghost, 0.8f, -0.1f, 0.95f, turns = -1))) {
-		Eyebrow("Your number one", p, key)
+		Eyebrow(stringResource(R.string.wrap_top_eyebrow), p, key)
 		BoxWithConstraints(
 			Modifier
 				.weight(1f)
@@ -182,9 +188,9 @@ internal fun TopTitleSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 550) {
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				Tile("Chapters", top.chapters.toString(), p.a1, p.onA1, Modifier.weight(1f))
-				Tile("Time", durationLabel(top.minutes).substringBefore(' '), p.a2, p.onA2, Modifier.weight(1f))
-				Tile("Of your year", "${top.minutes * 100 / stats.totalMinutes.coerceAtLeast(1)}%", p.a3, p.onA3, Modifier.weight(1f))
+				Tile(stringResource(R.string.wrap_top_chapters), top.chapters.toString(), p.a1, p.onA1, Modifier.weight(1f))
+				Tile(stringResource(R.string.wrap_top_time), durationLabel(top.minutes).substringBefore(' '), p.a2, p.onA2, Modifier.weight(1f))
+				Tile(stringResource(R.string.wrap_top_share), "${top.minutes * 100 / stats.totalMinutes.coerceAtLeast(1)}%", p.a3, p.onA3, Modifier.weight(1f))
 			}
 		}
 		Spacer(Modifier.height(10.dp))
@@ -192,7 +198,7 @@ internal fun TopTitleSlide(stats: WrapStats, p: Palette, key: Int) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
 				Pill(top.source, p.faint, p.on)
 				Pill(top.genre, p.faint, p.on)
-				Pill(if (top.isWebtoon) "Webtoon" else "Manga", p.faint, p.on)
+				Pill(stringResource(if (top.isWebtoon) R.string.wrap_webtoon else R.string.wrap_manga), p.faint, p.on)
 			}
 		}
 	}
@@ -211,10 +217,10 @@ internal fun TopFiveSlide(stats: WrapStats, p: Palette, key: Int) {
 	val maxMinutes = stats.topTitles.maxOf { it.minutes }.coerceAtLeast(1).toFloat()
 	val badges = listOf(p.a1 to p.onA1, p.a2 to p.onA2, p.a3 to p.onA3)
 	SlideFrame(key, listOf(Blob(ExpressiveShapes.Flower, p.ghost, 0.9f, 1.1f, 0.0f, turns = 1))) {
-		Eyebrow("Your top five", p, key)
+		Eyebrow(stringResource(R.string.wrap_top_five_eyebrow), p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 80) {
-			Text("The series you couldn't put down.", style = MaterialTheme.typography.headlineMedium, color = p.on)
+			Text(stringResource(R.string.wrap_top_five_title), style = MaterialTheme.typography.headlineMedium, color = p.on)
 		}
 		Spacer(Modifier.height(14.dp))
 		Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -247,7 +253,7 @@ internal fun TopFiveSlide(stats: WrapStats, p: Palette, key: Int) {
 						Column(Modifier.weight(1f)) {
 							Text(title.title, style = MaterialTheme.typography.titleMedium, color = rowFg, maxLines = 1, overflow = TextOverflow.Ellipsis)
 							Text(
-								"${title.chapters} chapters · ${title.genre}",
+								stringResource(R.string.wrap_top_five_meta, title.chapters, title.genre),
 								style = MaterialTheme.typography.bodyMedium,
 								color = rowFg.copy(alpha = 0.9f),
 								maxLines = 1,
@@ -269,7 +275,11 @@ internal fun TopFiveSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 800) {
 			Sticker(
-				"Together: ${stats.topTitlesMinutes / 60}h, ${stats.topTitlesMinutes * 100 / stats.totalMinutes.coerceAtLeast(1)}% of your year",
+				stringResource(
+					R.string.wrap_top_five_together,
+					stats.topTitlesMinutes / 60,
+					stats.topTitlesMinutes * 100 / stats.totalMinutes.coerceAtLeast(1),
+				),
 				p.a2, p.onA2,
 			)
 		}
@@ -299,11 +309,11 @@ internal fun FormatSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Triangle, p.ghost, 0.6f, -0.1f, 0.9f, turns = -1),
 		),
 	) {
-		Eyebrow("How you read", p, key)
+		Eyebrow(stringResource(R.string.wrap_format_eyebrow), p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 80) {
 			Text(
-				if (share >= 0.5f) "A webtoon scroller\nat heart." else "A page-turner\nat heart.",
+				stringResource(if (share >= 0.5f) R.string.wrap_format_webtoon_title else R.string.wrap_format_manga_title),
 				style = MaterialTheme.typography.displaySmall,
 				color = p.on,
 			)
@@ -335,7 +345,7 @@ internal fun FormatSlide(stats: WrapStats, p: Palette, key: Int) {
 						.padding(horizontal = if (narrow) 8.dp else 14.dp, vertical = 22.dp),
 					horizontalAlignment = Alignment.CenterHorizontally,
 				) {
-					FormatHeader({ webtoon.value }, "Webtoon", width, big = true, color = p.onA1)
+					FormatHeader({ webtoon.value }, stringResource(R.string.wrap_webtoon), width, big = true, color = p.onA1)
 					Spacer(Modifier.height(12.dp))
 					CoverPile(
 						webtoonTitles, p.onA1, p.a1, key,
@@ -366,7 +376,7 @@ internal fun FormatSlide(stats: WrapStats, p: Palette, key: Int) {
 					horizontalAlignment = Alignment.CenterHorizontally,
 				) {
 					// The arch is narrower than the column up where the header sits (80% at 18% down).
-					FormatHeader({ manga.value }, "Manga", archWidth * 0.8f, big = false, color = p.onA2)
+					FormatHeader({ manga.value }, stringResource(R.string.wrap_manga), archWidth * 0.8f, big = false, color = p.onA2)
 					Spacer(Modifier.height(10.dp))
 					// The pile's top is about a third of the way down, where the curve is still a little
 					// narrower than the column. Only a wide arch (manga well over half) reaches it.
@@ -382,8 +392,8 @@ internal fun FormatSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 500) {
 			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-				Tile("Sessions", stats.sessions.grouped(), p.a3, p.onA3, Modifier.weight(1f), ExpressiveShapes.Pentagon)
-				Tile("Per session", durationLabel(stats.minutesPerSession), p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.Cookie6)
+				Tile(stringResource(R.string.wrap_format_sessions), stats.sessions.grouped(), p.a3, p.onA3, Modifier.weight(1f), ExpressiveShapes.Pentagon)
+				Tile(stringResource(R.string.wrap_format_per_session), durationLabel(stats.minutesPerSession), p.a2, p.onA2, Modifier.weight(1f), ExpressiveShapes.Cookie6)
 			}
 		}
 	}
@@ -422,12 +432,13 @@ internal fun GenresSlide(stats: WrapStats, p: Palette, key: Int) {
 	)
 	val fills = listOf(p.a1 to p.onA1, p.a2 to p.onA2, p.a3 to p.onA3)
 	SlideFrame(key, listOf(Blob(ExpressiveShapes.Clover8, p.ghost, 1.1f, 1.0f, 1.0f, turns = 1))) {
-		Eyebrow("What you read", p, key)
+		Eyebrow(stringResource(R.string.wrap_genres_eyebrow), p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 80) {
 			Text(
-				stats.topGenres.getOrNull(1)?.let { "Mostly ${top.name.lowercase()}, with a soft spot for ${it.name.lowercase()}." }
-					?: "Mostly ${top.name.lowercase()}.",
+				stats.topGenres.getOrNull(1)?.let {
+					stringResource(R.string.wrap_genres_title_two, top.name.lowercase(), it.name.lowercase())
+				} ?: stringResource(R.string.wrap_genres_title_one, top.name.lowercase()),
 				style = MaterialTheme.typography.headlineMedium,
 				color = p.on,
 			)
@@ -487,8 +498,11 @@ internal fun GenresSlide(stats: WrapStats, p: Palette, key: Int) {
 		}
 		Reveal(key, delayMillis = 800) {
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				Pill("${stats.topGenres.size} genres", p.faint, p.on)
-				Sticker("${top.name}: ${(top.share * 100).toInt()}% of your time", p.a3, p.onA3, rotation = 2f)
+				Pill(stringResource(R.string.wrap_genres_count, stats.topGenres.size), p.faint, p.on)
+				Sticker(
+					stringResource(R.string.wrap_genres_sticker, top.name, (top.share * 100).toInt()),
+					p.a3, p.onA3, rotation = 2f,
+				)
 			}
 		}
 	}
@@ -501,10 +515,10 @@ internal fun SourcesSlide(stats: WrapStats, p: Palette, key: Int) {
 	val maxCh = podium.first().chapters.coerceAtLeast(1).toFloat()
 	val fills = listOf(p.a1 to p.onA1, p.a2 to p.onA2, p.a3 to p.onA3)
 	SlideFrame(key, listOf(Blob(ExpressiveShapes.Sunny, p.ghost, 1.0f, 1.05f, 0.05f, turns = 1))) {
-		Eyebrow("Source spotlight", p, key)
+		Eyebrow(stringResource(R.string.wrap_sources_eyebrow), p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 80) {
-			Text("${stats.topSource} carried\nyour year.", style = MaterialTheme.typography.displaySmall, color = p.on)
+			Text(stringResource(R.string.wrap_sources_title, stats.topSource), style = MaterialTheme.typography.displaySmall, color = p.on)
 		}
 		Spacer(Modifier.height(12.dp))
 		// Podium of arches: second, first, third.
@@ -549,7 +563,7 @@ internal fun SourcesSlide(stats: WrapStats, p: Palette, key: Int) {
 					) {
 						Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 28.dp)) {
 							Text(source.chapters.grouped(), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = fg)
-							Text("chapters", style = MaterialTheme.typography.labelMedium, color = fg)
+							Text(stringResource(R.string.wrap_sources_chapters), style = MaterialTheme.typography.labelMedium, color = fg)
 						}
 					}
 				}
@@ -558,8 +572,10 @@ internal fun SourcesSlide(stats: WrapStats, p: Palette, key: Int) {
 		Spacer(Modifier.height(12.dp))
 		Reveal(key, delayMillis = 600) {
 			FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				stats.topSources.drop(3).forEach { Pill("${it.name} · ${it.chapters}", p.faint, p.on) }
-				Sticker("${stats.sourcesUsed} sources in total", p.a2, p.onA2, rotation = -3f)
+				stats.topSources.drop(3).forEach {
+					Pill(stringResource(R.string.wrap_sources_pill, it.name, it.chapters), p.faint, p.on)
+				}
+				Sticker(stringResource(R.string.wrap_sources_total, stats.sourcesUsed), p.a2, p.onA2, rotation = -3f)
 			}
 		}
 	}

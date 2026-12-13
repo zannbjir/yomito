@@ -92,8 +92,8 @@ object WrapShareCard {
 			it.setBounds((PAD + 26).toInt(), 86, (PAD + 78).toInt(), 138)
 			it.draw(canvas)
 		}
-		text.draw(canvas, "Reading Wrap", PAD + 132, 108f, 50f, 700, on)
-		text.draw(canvas, "${stats.year} · Kotatsu-Redo", PAD + 132, 152f, 34f, 500, alpha(on, 0.9f))
+		text.draw(canvas, context.getString(R.string.wrap), PAD + 132, 108f, 50f, 700, on)
+		text.draw(canvas, context.getString(R.string.wrap_share_brand_year, stats.year), PAD + 132, 152f, 34f, 500, alpha(on, 0.9f))
 
 		// Hero: hours, with a sun badge naming them.
 		val hours = stats.totalHours.grouped()
@@ -102,11 +102,11 @@ object WrapShareCard {
 		fill.color = colors.tertiaryContainer
 		val sunX = WIDTH - 360f
 		canvas.drawPath(ShapeGeometry.lobed(12, 0.1f, 8f).toAndroidPath(sunX, 196f, 300f, 300f), fill)
-		text.drawCentered(canvas, "hours", sunX + 150, 336f, 52f, 700, colors.onTertiaryContainer)
-		text.drawCentered(canvas, "of reading", sunX + 150, 384f, 34f, 500, colors.onTertiaryContainer)
+		text.drawCentered(canvas, context.getString(R.string.wrap_share_hours), sunX + 150, 336f, 52f, 700, colors.onTertiaryContainer)
+		text.drawCentered(canvas, context.getString(R.string.wrap_share_of_reading), sunX + 150, 384f, 34f, 500, colors.onTertiaryContainer)
 		text.draw(
 			canvas,
-			"That's %.1f days of nonstop reading".format(stats.totalMinutes / 1440f),
+			context.getString(R.string.wrap_share_days_nonstop, stats.totalMinutes / 1440f),
 			PAD, 548f, 38f, 500, alpha(on, 0.9f),
 		)
 
@@ -114,10 +114,16 @@ object WrapShareCard {
 		val tileW = (WIDTH - PAD * 2 - 24) / 2
 		val tileH = 178f
 		val tiles = listOf(
-			Tile("Chapters", stats.chaptersRead.grouped(), colors.primaryContainer, colors.onPrimaryContainer, ShapeGeometry.lobed(9, 0.14f)),
-			Tile("Pages", stats.pagesRead.grouped(), colors.secondaryContainer, colors.onSecondaryContainer, ShapeGeometry.lobed(4, 0.42f, 45f)),
-			Tile("Longest streak", "${stats.longestStreakDays} days", colors.tertiaryContainer, colors.onTertiaryContainer, ShapeGeometry.lobed(12, 0.1f)),
-			Tile("Top genre", stats.topGenres.first().name, alpha(on, 0.14f), on, ShapeGeometry.lobed(8, 0.3f, petal = true)),
+			Tile(context.getString(R.string.wrap_share_chapters), stats.chaptersRead.grouped(), colors.primaryContainer, colors.onPrimaryContainer, ShapeGeometry.lobed(9, 0.14f)),
+			Tile(context.getString(R.string.wrap_share_pages), stats.pagesRead.grouped(), colors.secondaryContainer, colors.onSecondaryContainer, ShapeGeometry.lobed(4, 0.42f, 45f)),
+			Tile(
+				context.getString(R.string.wrap_share_longest_streak),
+				context.getString(R.string.wrap_share_longest_streak_days, stats.longestStreakDays),
+				colors.tertiaryContainer,
+				colors.onTertiaryContainer,
+				ShapeGeometry.lobed(12, 0.1f),
+			),
+			Tile(context.getString(R.string.wrap_share_top_genre), stats.topGenres.first().name, alpha(on, 0.14f), on, ShapeGeometry.lobed(8, 0.3f, petal = true)),
 		)
 		tiles.forEachIndexed { i, tile ->
 			val left = PAD + (i % 2) * (tileW + 24)
@@ -142,7 +148,7 @@ object WrapShareCard {
 			canvas.drawPath(ShapeGeometry.superellipse(4f).toAndroidPath(PAD + 18, rowTop1 + 16, 92f, 92f), fill)
 			text.drawCentered(canvas, initials(top.title), PAD + 64, rowTop1 + 77, 38f, 700, colors.onTertiary)
 		}
-		text.draw(canvas, "Most read", PAD + 136, rowTop1 + 50, 30f, 500, alpha(on, 0.9f))
+		text.draw(canvas, context.getString(R.string.wrap_share_most_read), PAD + 136, rowTop1 + 50, 30f, 500, alpha(on, 0.9f))
 		text.draw(canvas, top.title, PAD + 136, rowTop1 + 98, 44f, 700, on, maxWidth = WIDTH - PAD * 2 - 160)
 
 		val rowTop2 = rowTop1 + rowH + 18
@@ -154,11 +160,11 @@ object WrapShareCard {
 		canvas.drawCircle(PAD + 64, rowTop2 + 62, 24f, fill)
 		fill.color = colors.secondaryContainer
 		canvas.drawCircle(PAD + 75, rowTop2 + 53, 20f, fill)
-		text.draw(canvas, "Reader type", PAD + 136, rowTop2 + 50, 30f, 500, alpha(on, 0.9f))
+		text.draw(canvas, context.getString(R.string.wrap_share_reader_type), PAD + 136, rowTop2 + 50, 30f, 500, alpha(on, 0.9f))
 		text.draw(canvas, stats.persona.name, PAD + 136, rowTop2 + 98, 44f, 700, on, maxWidth = WIDTH - PAD * 2 - 160)
 
 		// Footer.
-		text.draw(canvas, "Kotatsu-Redo · ${stats.year} Reading Wrap", PAD, HEIGHT - 44f, 30f, 600, alpha(on, 0.9f))
+		text.draw(canvas, context.getString(R.string.wrap_share_footer, stats.year), PAD, HEIGHT - 44f, 30f, 600, alpha(on, 0.9f))
 		listOf(colors.primaryContainer, colors.secondaryContainer, colors.tertiaryContainer).forEachIndexed { i, c ->
 			fill.color = c
 			canvas.drawCircle(WIDTH - PAD - 12 - i * 40f, HEIGHT - 54f, 14f, fill)

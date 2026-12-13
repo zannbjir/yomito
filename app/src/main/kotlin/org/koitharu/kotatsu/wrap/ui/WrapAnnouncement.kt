@@ -104,9 +104,9 @@ fun WrapAnnouncement(
 			)
 			Spacer(Modifier.height(20.dp))
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				StatChip(0, "${stats.totalHours.grouped()} h", cs.secondaryContainer, cs.onSecondaryContainer)
-				StatChip(1, "${stats.chaptersRead.grouped()} ch", cs.tertiaryContainer, cs.onTertiaryContainer)
-				StatChip(2, "${stats.longestStreakDays}-day streak", cs.primaryContainer, cs.onPrimaryContainer)
+				StatChip(0, stringResource(R.string.wrap_chip_hours, stats.totalHours.grouped()), cs.secondaryContainer, cs.onSecondaryContainer)
+				StatChip(1, stringResource(R.string.wrap_chip_chapters, stats.chaptersRead.grouped()), cs.tertiaryContainer, cs.onTertiaryContainer)
+				StatChip(2, stringResource(R.string.wrap_chip_streak, stats.longestStreakDays), cs.primaryContainer, cs.onPrimaryContainer)
 			}
 			Spacer(Modifier.height(28.dp))
 			Button(

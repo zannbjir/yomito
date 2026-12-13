@@ -70,7 +70,7 @@ internal fun PersonaSlide(stats: WrapStats, p: Palette, key: Int) {
 			Blob(ExpressiveShapes.Cookie9, p.ghost, 0.9f, 1.1f, 1.0f, turns = -1),
 		),
 	) {
-		Eyebrow("Your reader type", p, key)
+		Eyebrow(stringResource(R.string.wrap_persona_eyebrow), p, key)
 		BoxWithConstraints(
 			Modifier
 				.weight(1f)
@@ -157,10 +157,10 @@ internal fun SummarySlide(
 	val bitmap by produceState<Bitmap?>(null, image) { value = image.bitmap() }
 	val clock = rememberMinuteClock()
 	SlideFrame(key, listOf(Blob(ExpressiveShapes.Clover8, p.ghost, 1.1f, 0.0f, 1.0f, turns = 1))) {
-		Eyebrow("Your ${stats.year}", p, key)
+		Eyebrow(stringResource(R.string.wrap_summary_eyebrow, stats.year), p, key)
 		Spacer(Modifier.height(10.dp))
 		Reveal(key, delayMillis = 60) {
-			Text("That was your year. Here's your card.", style = MaterialTheme.typography.headlineSmall, color = p.on)
+			Text(stringResource(R.string.wrap_summary_title), style = MaterialTheme.typography.headlineSmall, color = p.on)
 		}
 		Spacer(Modifier.height(14.dp))
 		BoxWithConstraints(
@@ -205,7 +205,7 @@ internal fun SummarySlide(
 				}
 				Image(
 					bitmap = remember(loaded) { loaded.asImageBitmap() },
-					contentDescription = stringResource(R.string.wrap),
+					contentDescription = stringResource(R.string.wrap_summary_card),
 					contentScale = ContentScale.Fit,
 					modifier = Modifier
 						.size(width = w, height = w / ratio)
