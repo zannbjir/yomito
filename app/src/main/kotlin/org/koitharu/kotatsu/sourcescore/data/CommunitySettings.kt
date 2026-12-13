@@ -83,6 +83,25 @@ class CommunitySettings @Inject constructor(
 		get() = prefs.getString(KEY_SYNCED_NICKNAME, null)
 		set(value) = prefs.edit { putString(KEY_SYNCED_NICKNAME, value) }
 
+	/** Whether the server last said this account has the crown for donating. */
+	var isSupporter: Boolean
+		get() = prefs.getBoolean(KEY_SUPPORTER, false)
+		set(value) = prefs.edit { putBoolean(KEY_SUPPORTER, value) }
+
+	/** When the donation reminder last came up, or when the clock for the first one started. 0 if neither. */
+	var donationReminderAt: Long
+		get() = prefs.getLong(KEY_DONATION_REMINDER, 0L)
+		set(value) = prefs.edit { putLong(KEY_DONATION_REMINDER, value) }
+
+	/** When this version first looked: entries resolved before then have not told the server their cover. */
+	val coverReportingSince: Long
+		get() {
+			prefs.getLong(KEY_COVER_REPORTING_SINCE, 0L).takeIf { it != 0L }?.let { return it }
+			val now = System.currentTimeMillis()
+			prefs.edit { putLong(KEY_COVER_REPORTING_SINCE, now) }
+			return now
+		}
+
 	var lastScoreSyncAt: Long
 		get() = prefs.getLong(KEY_LAST_SYNC, 0L)
 		set(value) = prefs.edit { putLong(KEY_LAST_SYNC, value) }
@@ -115,11 +134,16 @@ class CommunitySettings @Inject constructor(
 	 * Deliberately not wrapped in hardware-backed Keystore: the secret has to be exportable, because
 	 * it rides in the app backup and can be shown as a recovery phrase so an identity survives a new
 	 * phone. Encrypting at rest what is also printed on screen would be theatre.
+	 *
+	 * Synchronized and committed: every request builds its header from this, so the first burst of
+	 * parallel calls would otherwise each see no key, each generate one, and register as different
+	 * accounts.
 	 */
+	@Synchronized
 	fun requireSecret(): String {
 		prefs.getString(KEY_SECRET, null)?.let { return it }
 		val generated = RecoveryKey.generate()
-		prefs.edit { putString(KEY_SECRET, generated) }
+		prefs.edit(commit = true) { putString(KEY_SECRET, generated) }
 		return generated
 	}
 
@@ -139,9 +163,10 @@ class CommunitySettings @Inject constructor(
 	 * @return false when the value is not a plausible key, so a typo cannot silently orphan the
 	 * user's existing comments. See [RecoveryKey] for why that check is tested so carefully.
 	 */
+	@Synchronized
 	fun adoptSecret(secret: String): Boolean {
 		if (!RecoveryKey.isPlausible(secret)) return false
-		prefs.edit {
+		prefs.edit(commit = true) {
 			putString(KEY_SECRET, RecoveryKey.normalize(secret))
 			remove(KEY_REGISTERED)
 			remove(KEY_SYNCED_NICKNAME)
@@ -155,8 +180,9 @@ class CommunitySettings @Inject constructor(
 	 * @param previous the value [peekSecret] returned before adopting, or null if there was none - in
 	 *  which case the key is dropped entirely and the next call generates a fresh one.
 	 */
+	@Synchronized
 	fun revertSecret(previous: String?) {
-		prefs.edit {
+		prefs.edit(commit = true) {
 			if (previous == null) remove(KEY_SECRET) else putString(KEY_SECRET, previous)
 			remove(KEY_REGISTERED)
 			remove(KEY_SYNCED_NICKNAME)
@@ -217,6 +243,9 @@ class CommunitySettings @Inject constructor(
 		const val KEY_ONBOARDED = "onboarded"
 		const val KEY_NICKNAME = "nickname"
 		const val KEY_SYNCED_NICKNAME = "nickname_synced"
+		const val KEY_SUPPORTER = "supporter"
+		const val KEY_DONATION_REMINDER = "donation_reminder"
+		const val KEY_COVER_REPORTING_SINCE = "cover_reporting_since"
 		const val DEFAULT_SERVER = "https://community.kotatsuredo.app"
 
 		val WIDEVINE_UUID: java.util.UUID =

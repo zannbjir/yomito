@@ -13,12 +13,15 @@ import androidx.activity.viewModels
 import androidx.appcompat.view.ActionMode
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
 import androidx.core.view.MenuProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.marginBottom
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -51,6 +54,7 @@ import org.koitharu.kotatsu.backups.ui.periodical.PeriodicalBackupService
 import org.koitharu.kotatsu.core.exceptions.resolve.SnackbarErrorObserver
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.os.VoiceInputContract
+import org.koitharu.kotatsu.core.db.MangaDatabase
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.NavItem
 import org.koitharu.kotatsu.core.ui.BaseActivity
@@ -85,9 +89,17 @@ import org.koitharu.kotatsu.widget.continuereading.ContinueReadingWidget
 import javax.inject.Inject
 import com.google.android.material.R as materialR
 import org.koitharu.kotatsu.sourcescore.data.CommunitySettings
+import org.koitharu.kotatsu.sourcescore.ui.CommunityCommentsSheet
 import org.koitharu.kotatsu.sourcescore.ui.CommunityOnboardingDialog
 import org.koitharu.kotatsu.sourcescore.domain.CommunityReplyNotifier
+import org.koitharu.kotatsu.sourcescore.domain.DonationReminder
+import org.koitharu.kotatsu.sourcescore.ui.DonationReminderDialog
 import org.koitharu.kotatsu.sourcescore.ui.SourceScoreSyncWorker
+import org.koitharu.kotatsu.scrobbling.common.domain.Scrobbler
+import org.koitharu.kotatsu.scrobbling.common.domain.TrackerBackfillPlanner
+import org.koitharu.kotatsu.scrobbling.common.ui.backfill.TrackerBackfillPromptDialog
+import org.koitharu.kotatsu.wrap.domain.WrapAvailability
+import org.koitharu.kotatsu.wrap.ui.WrapPromoDialogFragment
 
 @AndroidEntryPoint
 class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNavOwner,
@@ -107,7 +119,19 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	lateinit var communityReplyNotifier: CommunityReplyNotifier
 
 	@Inject
+	lateinit var donationReminder: DonationReminder
+
+	@Inject
+	lateinit var db: MangaDatabase
+
+	@Inject
 	lateinit var settings: AppSettings
+
+	@Inject
+	lateinit var scrobblers: Set<@JvmSuppressWildcards Scrobbler>
+
+	@Inject
+	lateinit var backfillPlanner: TrackerBackfillPlanner
 
 	private val viewModel by viewModels<MainViewModel>()
 	private val searchSuggestionViewModel by viewModels<SearchSuggestionViewModel>()
@@ -125,6 +149,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	private lateinit var navigationDelegate: MainNavigationDelegate
 	private lateinit var fadingAppbarMediator: FadingAppbarMediator
 
+	/** How far up from the bottom the floating bar reaches, for the lists to keep clear of. */
+	private var floatingNavCover = 0
+
 	override val appBar: AppBarLayout
 		get() = viewBinding.appbar
 
@@ -135,6 +162,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		super.onCreate(savedInstanceState)
 		setContentView(ActivityMainBinding.inflate(layoutInflater))
 		setSupportActionBar(viewBinding.searchBar)
+		// What the floating bar covers reaches the lists as part of the bottom inset. See updateContainerBottomMargin
+		ViewCompat.setOnApplyWindowInsetsListener(viewBinding.container) { _, insets -> insets.withFloatingNavCover() }
 
 		viewBinding.fab?.setOnClickListener(this)
 		viewBinding.navRail?.headerView?.findViewById<View>(R.id.railFab)?.setOnClickListener(this)
@@ -163,9 +192,18 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		CommunityOnboardingDialog.showIfNeeded(this, communitySettings, supportFragmentManager)
 		// Idempotent, and reads the toggles - so it also cancels the job when the feature is off.
 		sourceScoreSyncScheduler.schedule()
-		// Polled on open rather than pushed: push would mean a device token and a third party
-		// learning when this user opens a manga app, to save a request that costs nothing.
-		communityReplyNotifier.pollOnOpen(lifecycleScope)
+		// Polled while the app is open rather than pushed: push would mean a device token and a third
+		// party learning when this user opens a manga app, to save a request that costs nothing.
+		communityReplyNotifier.watchWhileOpen(this)
+		if (savedInstanceState == null) {
+			// One thing at a time: not over the introduction, or a thread the reader came here to see
+			if (!CommunityOnboardingDialog.isNeeded(communitySettings)
+				&& intent?.action != CommunityReplyNotifier.ACTION_OPEN_COMMENTS
+			) {
+				showDonationReminderIfDue()
+			}
+			openCommentsFromNotification(intent)
+		}
 
 		val exitCallback = ExitCallback(this, viewBinding.container)
 		onBackPressedDispatcher.addCallback(exitCallback)
@@ -203,6 +241,62 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
          }
     }
 		initSearch()
+	}
+
+	private fun showDonationReminderIfDue() {
+		lifecycleScope.launch {
+			if (donationReminder.takeIfDue()) {
+				withResumed { DonationReminderDialog.show(supportFragmentManager) }
+			} else if (
+				WrapAvailability.isAvailable() &&
+				settings.wrapPopupSeenYear < WrapAvailability.WRAP_YEAR &&
+				WrapAvailability.shouldShowPopup(
+					settings.wrapPopupSeenYear,
+					withContext(Dispatchers.IO) { db.getStatsDao().getEarliestSessionTimestamp() },
+				)
+			) {
+				withResumed {
+					settings.wrapPopupSeenYear = WrapAvailability.WRAP_YEAR
+					WrapPromoDialogFragment.show(supportFragmentManager)
+				}
+			} else if (!settings.isBackfillPrompted) {
+				val connected = scrobblers.filter { it.isConnected }
+				if (connected.isNotEmpty()) {
+					val count = withContext(Dispatchers.Default) {
+						backfillPlanner.countUnlinkedLibraryItems(connected.map { it.scrobblerService })
+					}
+					if (count > 0) {
+						withResumed {
+							TrackerBackfillPromptDialog.show(
+								supportFragmentManager,
+								unlinkedCount = count,
+								serviceId = if (connected.size == 1) connected.first().scrobblerService.id else -1,
+							)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	override fun onNewIntent(intent: Intent) {
+		super.onNewIntent(intent)
+		openCommentsFromNotification(intent)
+	}
+
+	/** A tapped reply notification: open that thread over whatever screen is showing. */
+	private fun openCommentsFromNotification(intent: Intent?) {
+		if (intent?.action != CommunityReplyNotifier.ACTION_OPEN_COMMENTS) return
+		val workId = intent.getStringExtra(CommunityReplyNotifier.EXTRA_WORK_ID) ?: return
+		val chapterId = intent.getLongExtra(CommunityReplyNotifier.EXTRA_CHAPTER_ID, 0L).takeIf { it != 0L }
+		CommunityCommentsSheet.show(
+			fm = supportFragmentManager,
+			workId = workId,
+			chapterId = chapterId,
+			focusCommentId = intent.getStringExtra(CommunityReplyNotifier.EXTRA_COMMENT_ID),
+		)
+		// Consumed: a configuration change re-delivers the same intent, which must not reopen the sheet.
+		intent.action = null
 	}
 
 	override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -256,8 +350,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		viewBinding.bottomNav?.let { nav ->
 			val isFloating = settings.isFloatingNavBar
 			if (isFloating) {
-				// The Compose face draws and centres its own pill, including its horizontal padding
-				// and shadow, so this view only has to span the width and clear the system bars.
+				// The Compose face draws and centres its own pill, including its horizontal padding,
+				// so this view only has to span the width and clear the system bars.
 				nav.updatePadding(left = barsInsets.left, right = barsInsets.right, bottom = 0)
 				nav.updateLayoutParams<MarginLayoutParams> {
 					marginStart = 0
@@ -513,9 +607,17 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 		updateContainerBottomMargin()
 	}
 
+	/**
+	 * Keeps what is under a bar that stays up within reach. The old full-width bar takes its own strip, and the content stops
+	 * above it. The floating one is over the content instead: the content moves up when the search bar scrolls away, and a
+	 * margin would then open a blank strip right where the old bar used to be. There the room the bar covers goes to the
+	 * lists as part of the bottom inset, so they go on under it and still stop above it at the end.
+	 */
 	private fun updateContainerBottomMargin() {
 		val bottomNavBar = viewBinding.bottomNav ?: return
-		val newMargin = if (bottomNavBar.isPinned && bottomNavBar.isShownOrShowing) bottomNavBar.height else 0
+		val isFloating = settings.isFloatingNavBar
+		val isUp = bottomNavBar.isPinned && bottomNavBar.isShownOrShowing
+		val newMargin = if (isUp && !isFloating) bottomNavBar.height else 0
 		with(viewBinding.container) {
 			val params = layoutParams as MarginLayoutParams
 			if (params.bottomMargin != newMargin) {
@@ -523,6 +625,26 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				layoutParams = params
 			}
 		}
+		val cover = if (isUp && isFloating) bottomNavBar.height + bottomNavBar.marginBottom else 0
+		if (cover != floatingNavCover) {
+			floatingNavCover = cover
+			viewBinding.container.requestApplyInsets()
+		}
+	}
+
+	/** See [updateContainerBottomMargin]. */
+	private fun WindowInsetsCompat.withFloatingNavCover(): WindowInsetsCompat {
+		val cover = floatingNavCover
+		val navigationBars = getInsets(WindowInsetsCompat.Type.navigationBars())
+		if (navigationBars.bottom >= cover) {
+			return this
+		}
+		return WindowInsetsCompat.Builder(this)
+			.setInsets(
+				WindowInsetsCompat.Type.navigationBars(),
+				Insets.of(navigationBars.left, navigationBars.top, navigationBars.right, cover),
+			)
+			.build()
 	}
 
 	private fun SearchView.observeState() = callbackFlow {

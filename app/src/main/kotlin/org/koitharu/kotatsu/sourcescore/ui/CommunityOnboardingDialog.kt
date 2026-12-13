@@ -2,7 +2,6 @@ package org.koitharu.kotatsu.sourcescore.ui
 
 import android.app.Dialog
 import android.content.Context
-import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.style.ClickableSpan
 import android.text.method.LinkMovementMethod
@@ -20,7 +19,6 @@ import android.view.animation.OvershootInterpolator
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
-import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -34,9 +32,9 @@ import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import android.widget.Toast
 import org.koitharu.kotatsu.sourcescore.data.IdentityResponse
+import org.koitharu.kotatsu.sourcescore.data.nicknameRejection
 import org.koitharu.kotatsu.sourcescore.data.CommunityApi
 import org.koitharu.kotatsu.sourcescore.data.CommunitySettings
-import org.koitharu.kotatsu.stats.ui.views.PieChartView
 import javax.inject.Inject
 
 /**
@@ -81,7 +79,12 @@ class CommunityOnboardingDialog : DialogFragment() {
 	private lateinit var nicknameInput: TextInputEditText
 	private lateinit var nicknamePreview: TextView
 
+	/** Opened straight on the nickname step, for someone already opted in who never picked a name. */
+	private val isNameOnly: Boolean
+		get() = arguments?.getBoolean(ARG_NAME_ONLY) == true
+
 	override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+		if (isNameOnly) step = STEP_NICKNAME
 		val view = LayoutInflater.from(context).inflate(R.layout.dialog_community_onboarding, null)
 		flipper = view.findViewById(R.id.flipper)
 		titleView = view.findViewById(R.id.textView_title)
@@ -100,7 +103,6 @@ class CommunityOnboardingDialog : DialogFragment() {
 		updateNicknamePreview()
 
 		bindPolicyLinks(view)
-		bindDonationSplit(view)
 
 		val dialog = MaterialAlertDialogBuilder(requireContext())
 			.setView(view)
@@ -127,6 +129,9 @@ class CommunityOnboardingDialog : DialogFragment() {
 			(dialog.getButton(AlertDialog.BUTTON_POSITIVE).parent as? ButtonBarLayout)
 				?.setAllowStacking(false)
 			render(dialog)
+			// The key may already belong to a named account the device forgot; if so there is
+			// nothing to ask, and tryRestore closes the dialog once the server has said so.
+			if (isNameOnly) tryRestore()
 		}
 		return dialog
 	}
@@ -252,9 +257,7 @@ class CommunityOnboardingDialog : DialogFragment() {
 				advance(dialog, nextAfterTelemetry())
 			}
 
-			// Validated here rather than on the server round trip, so a typo is caught before the
-			// step advances and the user has to come back to Settings to fix it.
-			STEP_NICKNAME -> if (saveNickname()) advance(dialog, STEP_SPONSOR)
+			STEP_NICKNAME -> submitNickname(dialog)
 
 			STEP_SPONSOR -> {
 				openSponsorPage()
@@ -402,6 +405,9 @@ class CommunityOnboardingDialog : DialogFragment() {
 			restored = identity
 			settings.nickname = identity.nickname
 			settings.syncedNickname = identity.nickname
+			if (isNameOnly && step == STEP_NICKNAME) {
+				(dialog as? AlertDialog)?.let(::finish)
+			}
 			// Said out loud rather than silently skipping a step: coming back to an account you had
 			// forgotten about is exactly the moment to be told whose it is.
 			Toast.makeText(
@@ -417,26 +423,47 @@ class CommunityOnboardingDialog : DialogFragment() {
 		if (restored?.nickname.isNullOrEmpty()) STEP_NICKNAME else STEP_SPONSOR
 
 	/**
-	 * @return true when the nickname is acceptable and stored. It is pushed to the server by the sync
-	 * job rather than here, because at this point the identity may not be registered yet.
+	 * Sends the nickname now, and advances only once the server has it or cannot be reached.
+	 *
+	 * It used to be stored locally and left for the daily sync job, which runs only on unmetered Wi-Fi.
+	 * The account was then created by the first comment or rating without a name, so everything the
+	 * user wrote appeared as `anon#xxxx` while the app kept showing the name they had picked.
+	 *
+	 * The call registers the identity if needed (see CommunityApi's authenticator); consent was given at
+	 * the first step. A rejection - a reserved name, the word filter - is shown here, where the user can
+	 * still fix it. An unreachable server does not block onboarding: the name stays pending and is sent
+	 * with the next community call.
 	 */
-	private fun saveNickname(): Boolean {
+	private fun submitNickname(dialog: AlertDialog) {
+		val value = validNicknameOrNull() ?: return
+		val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+		positive.isEnabled = false
+		lifecycleScope.launch {
+			val result = runCatchingCancellable { api.setNickname(value) }
+			positive.isEnabled = true
+			result.exceptionOrNull()?.let(::nicknameRejection)?.let { rejection ->
+				nicknameLayout.error = nicknameRejectionMessage(requireContext(), rejection)
+				return@launch
+			}
+			settings.nickname = value
+			if (result.isSuccess) settings.syncedNickname = value
+			// Someone brought back just for their name has already seen the rest.
+			if (isNameOnly) finish(dialog) else advance(dialog, STEP_SPONSOR)
+		}
+	}
+
+	/** Local checks first, so a typo is caught without a round trip. */
+	private fun validNicknameOrNull(): String? {
 		val value = nicknameInput.text?.toString()?.trim().orEmpty()
-		if (value.isEmpty()) {
-			nicknameLayout.error = getString(R.string.community_nickname_required)
-			return false
+		nicknameLayout.error = when {
+			value.isEmpty() -> getString(R.string.community_nickname_required)
+			value.length < NICKNAME_MIN -> getString(R.string.community_nickname_too_short)
+			value.any { !it.isLetterOrDigit() && !it.isWhitespace() && it != '_' && it != '-' } ->
+				getString(R.string.community_nickname_invalid)
+
+			else -> null
 		}
-		if (value.length < NICKNAME_MIN) {
-			nicknameLayout.error = getString(R.string.community_nickname_too_short)
-			return false
-		}
-		if (value.any { !it.isLetterOrDigit() && !it.isWhitespace() && it != '_' && it != '-' }) {
-			nicknameLayout.error = getString(R.string.community_nickname_invalid)
-			return false
-		}
-		nicknameLayout.error = null
-		settings.nickname = value
-		return true
+		return value.takeIf { nicknameLayout.error == null }
 	}
 
 	/** Shows the discriminator as it will actually appear, so it is not a surprise later. */
@@ -471,45 +498,10 @@ class CommunityOnboardingDialog : DialogFragment() {
 	private val activeDotWidth by lazy { resources.getDimensionPixelSize(R.dimen.onboarding_dot_active) }
 	private val inactiveDotWidth by lazy { resources.getDimensionPixelSize(R.dimen.onboarding_dot) }
 
-	/**
-	 * The split shown at step three. Server costs come out first, and what remains is divided evenly
-	 * between translation work and the V Foundation for Cancer Research - so the chart shows the
-	 * halves as equal and the server slice as the deduction it is.
-	 */
-	private fun bindDonationSplit(view: View) {
-		val chart = view.findViewById<PieChartView>(R.id.chart_split)
-		val entries = listOf(
-			Triple(R.id.legend_translation, R.string.community_sponsor_split_translation, COLOR_TRANSLATION),
-			Triple(R.id.legend_charity, R.string.community_sponsor_split_charity, COLOR_CHARITY),
-			Triple(R.id.legend_server, R.string.community_sponsor_split_server, COLOR_SERVER),
-		)
-		val percents = listOf(SHARE_TRANSLATION, SHARE_CHARITY, SHARE_SERVER)
-
-		chart.setData(
-			entries.mapIndexed { index, (_, labelRes, color) ->
-				PieChartView.Segment(
-					value = (percents[index] * 100).toInt(),
-					label = getString(labelRes),
-					percent = percents[index],
-					color = color,
-					tag = null,
-				)
-			},
-		)
-
-		entries.forEachIndexed { index, (viewId, labelRes, color) ->
-			view.findViewById<TextView>(viewId).apply {
-				val percent = getString(R.string.percent_format, (percents[index] * 100).toInt())
-				text = "$percent  ${getString(labelRes)}"
-				setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_dot_small, 0, 0, 0)
-				TextViewCompat.setCompoundDrawableTintList(this, ColorStateList.valueOf(color))
-			}
-		}
-	}
-
 	companion object {
 
 		private const val TAG = "community_onboarding"
+		private const val ARG_NAME_ONLY = "name_only"
 
 		/** Shared with CommunityApi so one logcat filter shows the whole identity story. */
 		private const val TAG_LOG = "CommunityIdentity"
@@ -522,22 +514,34 @@ class CommunityOnboardingDialog : DialogFragment() {
 
 		const val SPONSOR_URL = "https://github.com/sponsors/Kotatsu-Redo"
 
-		/** Server first, then an even split of what is left - which is what the wording promises. */
-		private const val SHARE_SERVER = 0.20f
-		private const val SHARE_TRANSLATION = 0.40f
-		private const val SHARE_CHARITY = 0.40f
-
-		private const val COLOR_TRANSLATION = 0xFF4E9F5B.toInt()
-		private const val COLOR_CHARITY = 0xFFC0504D.toInt()
-		private const val COLOR_SERVER = 0xFF7A7A7A.toInt()
-
 		fun showIfNeeded(context: Context, settings: CommunitySettings, fm: FragmentManager) {
+			if (fm.findFragmentByTag(TAG) != null) return
+			// Opted in but never named: the app was closed between the opt-in and the nickname step,
+			// which used to leave the dialog gone for good and the account anonymous. Pick up there.
+			// Going back from that step still leads to the opt-in, where declining is a real choice.
+			if (settings.isEnabled && settings.nickname.isNullOrEmpty()) {
+				showNicknameStep(fm)
+				return
+			}
+			if (!isNeeded(settings)) return
+			CommunityOnboardingDialog().show(fm, TAG)
+		}
+
+		/** Whether [showIfNeeded] has something to put up. */
+		fun isNeeded(settings: CommunitySettings): Boolean {
+			if (settings.isEnabled && settings.nickname.isNullOrEmpty()) return true
 			// Either flag is proof the question has been put. `isEnabled` is set the moment somebody
 			// opts in, so it covers anyone who answered on a build that only recorded the answer at
 			// the last step - they would otherwise be asked again on every single launch, forever.
-			if (settings.hasSeenOnboarding || settings.isEnabled) return
+			return !settings.hasSeenOnboarding && !settings.isEnabled
+		}
+
+		/** The nickname step on its own - see [isNameOnly]. */
+		fun showNicknameStep(fm: FragmentManager) {
 			if (fm.findFragmentByTag(TAG) != null) return
-			CommunityOnboardingDialog().show(fm, TAG)
+			CommunityOnboardingDialog().apply {
+				arguments = Bundle(1).apply { putBoolean(ARG_NAME_ONLY, true) }
+			}.show(fm, TAG)
 		}
 
 		fun show(fm: FragmentManager) {

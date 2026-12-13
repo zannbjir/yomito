@@ -1,14 +1,22 @@
 package org.koitharu.kotatsu.sourcescore.data
 
+import dagger.Lazy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.koitharu.kotatsu.core.network.CommonHeaders
+import org.koitharu.kotatsu.core.util.ext.processLifecycleScope
 import org.koitharu.kotatsu.parsers.util.await
 import kotlin.concurrent.withLock
 import java.util.Locale
@@ -16,6 +24,12 @@ import java.util.TimeZone
 import java.util.concurrent.locks.ReentrantLock
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** How every call to the server is encoded and read. Public so that the wire format tests use the very same one. */
+val communityJson = Json {
+	ignoreUnknownKeys = true
+	encodeDefaults = true
+}
 
 @Serializable
 data class HelloRequest(
@@ -31,6 +45,7 @@ data class IdentityResponse(
 	val tier: Int = 0,
 	/** Kept for wire compatibility with older servers. Hardened servers always return false. */
 	val restored: Boolean = false,
+	@SerialName("is_supporter") val isSupporter: Boolean = false,
 )
 
 @Serializable
@@ -46,6 +61,16 @@ data class FingerprintDto(
 	@SerialName("content_type") val contentType: String? = null,
 	val nsfw: Boolean = false,
 	@SerialName("external_ids") val externalIds: Map<String, String> = emptyMap(),
+	/**
+	 * The genres this source lists, raw. The server maps them onto its own closed vocabulary and
+	 * publishes one only once several accounts have reported it, so a parser's own labels - and its
+	 * oddities - cost nothing and reach nobody.
+	 */
+	val genres: List<String> = emptyList(),
+	/** Where the source keeps the cover. Other readers' apps can then show it without asking the site for the entry. */
+	@SerialName("cover_url") val coverUrl: String? = null,
+	/** Authors reported by this source; server promotes to work_creator only once established accounts agree. */
+	val authors: List<String> = emptyList(),
 )
 
 @Serializable
@@ -62,6 +87,66 @@ data class ResolvedDto(
 
 @Serializable
 data class ResolveResponse(val resolved: List<ResolvedDto> = emptyList())
+
+/**
+ * Tells the server a reader passed on a work, or took that back. Never a resolve: resolving a manga tells the
+ * server it was opened, which is the opposite of what this says.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class PassRequest(
+	/** Left out entirely when this device does not know the work yet. */
+	@EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("work_id") val workId: String? = null,
+	val source: String,
+	val key: String,
+	val passed: Boolean,
+)
+
+@Serializable
+data class PassResponse(
+	@SerialName("work_id") val workId: String? = null,
+	val recorded: Boolean = false,
+)
+
+@Serializable
+data class WorkSourceDto(
+	val source: String,
+	val key: String,
+	val reporters: Int = 0,
+	@SerialName("last_seen") val lastSeen: String? = null,
+	val verified: Boolean = false,
+	@SerialName("cover_url") val coverUrl: String? = null,
+)
+
+@Serializable
+data class SimilarWorkDto(
+	@SerialName("work_id") val workId: String,
+	val title: String,
+	val year: Int? = null,
+	@SerialName("content_type") val contentType: String? = null,
+	val nsfw: Boolean = false,
+	val genres: List<String> = emptyList(),
+	@SerialName("shared_genres") val sharedGenres: Int = 0,
+	/** Weight of the shared genres: rare ones count for more. Comparable within one response. */
+	val score: Double = 0.0,
+	val sources: List<WorkSourceDto> = emptyList(),
+	val reasons: List<String> = emptyList(),
+	val relation: String? = null,
+	val creators: List<String> = emptyList(),
+)
+
+@Serializable
+data class ChartsResponse(
+	val window: String,
+	@SerialName("generated_at") val generatedAt: Long = 0L,
+	val works: List<SimilarWorkDto> = emptyList(),
+)
+
+@Serializable
+data class SimilarWorksResponse(
+	@SerialName("work_id") val workId: String,
+	val similar: List<SimilarWorkDto> = emptyList(),
+)
 
 @Serializable
 data class RatingResponse(
@@ -101,6 +186,8 @@ data class CommentDto(
 	@SerialName("my_vote") val myVote: Int = 0,
 	@SerialName("is_mine") val isMine: Boolean = false,
 	val deleted: Boolean = false,
+	/** The author donated, so their name gets a crown. */
+	@SerialName("is_supporter") val isSupporter: Boolean = false,
 )
 
 @Serializable
@@ -137,7 +224,11 @@ data class PostCommentRequest(
 data class EditCommentRequest(val body: String, val lang: String? = null)
 
 @Serializable
-data class VoteRequest(val value: Int)
+data class VoteRequest(
+	val value: Int,
+	/** With [value] 0, the server puts back the vote this one replaced instead of clearing it. */
+	@SerialName("restore_previous") val restorePrevious: Boolean = false,
+)
 
 @Serializable
 data class NotificationDto(
@@ -243,13 +334,22 @@ data class ScoresResponse(
 @Singleton
 class CommunityApi @Inject constructor(
 	private val settings: CommunitySettings,
-	@CommunityHttpClient private val okHttpClient: OkHttpClient,
+	@CommunityHttpClient okHttpClientLazy: Lazy<OkHttpClient>,
 ) {
 
-	private val json = Json {
-		ignoreUnknownKeys = true
-		encodeDefaults = true
+	/**
+	 * Not built along with this. This is handed to the first screen of the app as it opens, on the main thread,
+	 * and building the client there, with the cache, the cookies and the proxy under it, held that screen up
+	 * whenever nothing else had needed a client yet. A debug build refuses to do it at all, and closed.
+	 */
+	private val okHttpClient: OkHttpClient by lazy { okHttpClientLazy.get() }
+
+	init {
+		// Ahead of the first call, which may come from the main thread as well
+		processLifecycleScope.launch(Dispatchers.Default) { okHttpClient }
 	}
+
+	private val json = communityJson
 
 	/**
 	 * Reachability check for the settings screen.
@@ -281,6 +381,7 @@ class CommunityApi @Inject constructor(
 		)
 		val response = authedClient.newCall(request("/v1/identity/hello").post(body.asJson()).build()).await()
 		return response.use { HelloResult(json.decodeFromString(it.requireBody()), it.code == 201) }
+			.also { settings.isSupporter = it.identity.isSupporter }
 	}
 
 	suspend fun setNickname(nickname: String): IdentityResponse {
@@ -310,6 +411,64 @@ class CommunityApi @Inject constructor(
 		val body = json.encodeToString(ResolveRequest(listOf(fingerprint)))
 		val response = authedClient.newCall(request("/v1/works/resolve").post(body.asJson()).build()).await()
 		return response.use { json.decodeFromString<ResolveResponse>(it.requireBody()) }.resolved.firstOrNull()
+	}
+
+	/**
+	 * Reports a pass, or with [passed] false the pass being taken back. Throws on refusal, as the other calls
+	 * do: a 404 means a server that does not know this call yet, a 429 that it wants this left for later.
+	 */
+	suspend fun reportPass(pass: PassRequest): PassResponse {
+		val body = json.encodeToString(pass)
+		val response = authedClient.newCall(request("/v1/works/pass").post(body.asJson()).build()).await()
+		return response.use { json.decodeFromString<PassResponse>(it.requireBody()) }
+	}
+
+	/**
+	 * Works the server considers like this one, with the sources that carry them.
+	 *
+	 * Item to item: the answer depends only on the work asked about. Blending several of these into
+	 * a suggestion list happens on this device, so the reading history behind it never leaves.
+	 */
+	suspend fun fetchSimilar(workId: String): List<SimilarWorkDto> {
+		val response = authedClient.newCall(request("/v1/works/$workId/similar").get().build()).await()
+		return response.use { json.decodeFromString<SimilarWorksResponse>(it.requireBody()) }.similar
+	}
+
+	/**
+	 * The same answer for a reader without community features: works like the manga at [key] on
+	 * [source], asked anonymously.
+	 *
+	 * Nothing identifies the device - no credential, no region, the bare client - and the server
+	 * stores nothing about the request. It only knows manga other readers have already established,
+	 * so an unknown one is null rather than an error.
+	 */
+	suspend fun fetchSimilarPublic(source: String, key: String): SimilarWorksResponse? {
+		val url = (settings.serverUrl + "/v1/public/similar").toHttpUrl().newBuilder()
+			.addQueryParameter("source", source)
+			.addQueryParameter("key", key)
+			.build()
+		val response = okHttpClient.newCall(Request.Builder().url(url).get().build()).await()
+		return response.use {
+			if (it.code == 404) null else json.decodeFromString<SimilarWorksResponse>(it.requireBody())
+		}
+	}
+
+	/**
+	 * What readers have been rating and discussing in a period, asked anonymously like
+	 * [fetchSimilarPublic]. Empty when talking to a server that predates charts.
+	 *
+	 * Takes no genre or type on purpose: the whole chart is narrowed down on the device, so it says nothing about
+	 * what this reader looks for.
+	 */
+	suspend fun fetchCharts(window: String, limit: Int): List<SimilarWorkDto> {
+		val url = (settings.serverUrl + "/v1/public/charts").toHttpUrl().newBuilder()
+			.addQueryParameter("window", window)
+			.addQueryParameter("limit", limit.toString())
+			.build()
+		val response = okHttpClient.newCall(Request.Builder().url(url).get().build()).await()
+		return response.use {
+			if (it.code == 404) emptyList() else json.decodeFromString<ChartsResponse>(it.requireBody()).works
+		}
 	}
 
 	suspend fun fetchRating(workId: String): RatingResponse {
@@ -390,9 +549,12 @@ class CommunityApi @Inject constructor(
 		}
 	}
 
-	/** @param value +1, -1, or 0 to withdraw. Idempotent, so a retry cannot double-count. */
+	/**
+	 * @param value +1, -1, or 0 to withdraw. Idempotent, so a retry cannot double-count.
+	 *  Withdrawing a switched vote restores the one it replaced: like, dislike, un-dislike keeps the like.
+	 */
 	suspend fun voteComment(commentId: String, value: Int): CommentDto {
-		val payload = json.encodeToString(VoteRequest(value))
+		val payload = json.encodeToString(VoteRequest(value, restorePrevious = value == 0))
 		val response = authedClient.newCall(
 			request("/v1/comments/$commentId/vote").put(payload.asJson()).build(),
 		).await()
@@ -458,6 +620,16 @@ class CommunityApi @Inject constructor(
 	 */
 	private val authedClient: OkHttpClient by lazy {
 		okHttpClient.newBuilder()
+			// Heals an account registered before its nickname reached the server: onboarding used to
+			// leave the name for a daily Wi-Fi-only job, so the first comment went out as `anon`.
+			.addInterceptor { chain ->
+				val isIdentityCall = chain.request().url.encodedPath.contains("/v1/identity/")
+				// Without waiting: a push already in flight covers this request too, since the server
+				// shows a comment under whatever name its author has when it is read. Every call
+				// queueing to repeat a failing push stacked whole timeouts onto the rating row.
+				if (settings.isRegistered && !isIdentityCall) pushPendingNicknameBlocking(wait = false)
+				chain.proceed(chain.request())
+			}
 			.authenticator(
 				Authenticator { _, response ->
 					// One retry only. If registering did not help, the 401 is real - a ban, say - and
@@ -480,8 +652,22 @@ class CommunityApi @Inject constructor(
 	 * it. The lock serialises a burst of parallel 401s, and the re-check inside means only the first
 	 * of them actually sends anything.
 	 */
-	private fun registerBlocking(): Boolean = registerLock.withLock {
-		if (settings.isRegistered) return@withLock true
+	private fun registerBlocking(): Boolean {
+		var introduced = false
+		val ok = registerLock.withLock {
+			if (settings.isRegistered) return@withLock true
+			introduceBlocking().also { introduced = it }
+		}
+		// Before the request that triggered registration is retried - a comment - so it is already
+		// shown under the chosen name rather than `anon`. Outside the lock: the push takes the nickname
+		// lock and, on a 401, comes back here for this one, so holding this one while waiting for that
+		// one deadlocked every authenticated call until the app was restarted.
+		if (introduced) pushPendingNicknameBlocking()
+		return ok
+	}
+
+	/** Sends `identity/hello`. Called with [registerLock] held. */
+	private fun introduceBlocking(): Boolean {
 		android.util.Log.i(
 			IDENTITY_TAG,
 			"registering: key " + (if (settings.peekSecret() == null) "absent, one will be generated" else "present on this device"),
@@ -506,7 +692,94 @@ class CommunityApi @Inject constructor(
 			}
 		}.getOrDefault(false)
 		settings.isRegistered = ok
-		ok
+		return ok
+	}
+
+	private val nicknameLock = ReentrantLock()
+
+	/**
+	 * The nickname tried in this process and answered by the server. Cleared again whenever the
+	 * attempt says nothing about the name - offline, a 429, a 5xx - so the next call retries it
+	 * rather than leaving a name the user believes is set sitting on the device forever.
+	 */
+	@Volatile
+	private var attemptedNickname: String? = null
+
+	/** True while a chosen name has not reached the server. The settings screen says so. */
+	val isNicknamePending: Boolean
+		get() = settings.nickname?.let { it != settings.syncedNickname } == true
+
+	/** Retries a pending name now, e.g. when the community settings screen opens. */
+	suspend fun pushPendingNickname() = withContext(Dispatchers.IO) { pushPendingNicknameBlocking() }
+
+	private enum class NicknamePush { Accepted, Unauthorized, Refused, Failed }
+
+	/**
+	 * Sends the locally chosen nickname if the server does not have it yet.
+	 *
+	 * Uses the bare client for the same reason as [registerBlocking]. Best-effort: the settings screen
+	 * and onboarding are where a rejected name is explained to the user.
+	 *
+	 * @param wait false to return at once when another thread is already pushing, rather than queue
+	 *  behind it to try again.
+	 */
+	private fun pushPendingNicknameBlocking(wait: Boolean = true) {
+		val nickname = settings.nickname ?: return
+		if (nickname == settings.syncedNickname || nickname == attemptedNickname) return
+		if (wait) nicknameLock.lock() else if (!nicknameLock.tryLock()) return
+		try {
+			if (nickname == settings.syncedNickname || nickname == attemptedNickname) return
+			// Held for the whole sequence, so the push [registerBlocking] makes on success returns
+			// immediately instead of sending the same name twice.
+			attemptedNickname = nickname
+			// A 401 means this key was never introduced. Registering here rather than waiting for some
+			// later call to 401 is what stops a name chosen while the server was unreachable from
+			// staying pending forever - that call may never come. The flag is cleared first, as the
+			// authenticator does: the interceptor only pushes when it is set, so without this the
+			// re-check in [registerBlocking] answered "registered" and the retry 401'd again.
+			val outcome = sendNicknameBlocking(nickname).let { first ->
+				if (first == NicknamePush.Unauthorized) settings.isRegistered = false
+				if (first == NicknamePush.Unauthorized && registerBlocking()) {
+					sendNicknameBlocking(nickname)
+				} else {
+					first
+				}
+			}
+			// Only the server having spoken ends the attempts.
+			if (outcome != NicknamePush.Accepted && outcome != NicknamePush.Refused) {
+				attemptedNickname = null
+			}
+		} finally {
+			nicknameLock.unlock()
+		}
+	}
+
+	private fun sendNicknameBlocking(nickname: String): NicknamePush {
+		val body = json.encodeToString(NicknameRequest(nickname))
+		return runCatching {
+			okHttpClient.newCall(request("/v1/identity/nickname").post(body.asJson()).build()).execute().use {
+				when {
+					it.isSuccessful -> {
+						settings.syncedNickname = nickname
+						NicknamePush.Accepted
+					}
+
+					it.code == 401 -> NicknamePush.Unauthorized
+					// Refused: stop showing a name the server will never display.
+					isNicknameRejection(it.code) -> {
+						android.util.Log.w(IDENTITY_TAG, "nickname rejected -> HTTP " + it.code)
+						settings.nickname = settings.syncedNickname
+						NicknamePush.Refused
+					}
+
+					else -> {
+						android.util.Log.w(IDENTITY_TAG, "nickname push -> HTTP " + it.code)
+						NicknamePush.Failed
+					}
+				}
+			}
+		}.onFailure { android.util.Log.w(IDENTITY_TAG, "nickname push failed", it) }
+			.getOrDefault(NicknamePush.Failed)
 	}
 
 	private fun request(path: String) = Request.Builder()

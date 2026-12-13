@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.db.MangaDatabase
 import org.koitharu.kotatsu.core.model.MangaSourceInfo
 import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.os.AppShortcutManager
@@ -26,11 +27,14 @@ import org.koitharu.kotatsu.core.ui.util.ReversibleAction
 import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
 import org.koitharu.kotatsu.core.util.ext.call
 import org.koitharu.kotatsu.core.util.ext.combine
+import org.koitharu.kotatsu.discover.data.DiscoverDismissals
 import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
 import org.koitharu.kotatsu.explore.data.SourcePreset
 import org.koitharu.kotatsu.explore.data.SourcePresetsRepository
 import org.koitharu.kotatsu.explore.domain.ExploreRepository
 import org.koitharu.kotatsu.explore.ui.model.ExploreButtons
+import org.koitharu.kotatsu.explore.ui.model.ExploreWrapBanner
+import org.koitharu.kotatsu.wrap.domain.WrapAvailability
 import org.koitharu.kotatsu.explore.ui.model.MangaSourceItem
 import org.koitharu.kotatsu.explore.ui.model.RecommendationsItem
 import org.koitharu.kotatsu.list.ui.model.EmptyHint
@@ -39,7 +43,6 @@ import org.koitharu.kotatsu.list.ui.model.ListModel
 import org.koitharu.kotatsu.list.ui.model.LoadingState
 import org.koitharu.kotatsu.list.ui.model.MangaCompactListModel
 import org.koitharu.kotatsu.parsers.model.Manga
-import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.sourcescore.domain.SourceRanker
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
@@ -55,6 +58,8 @@ class ExploreViewModel @Inject constructor(
 	private val presetsRepository: SourcePresetsRepository,
 	private val shortcutManager: AppShortcutManager,
 	private val sourceRanker: SourceRanker,
+	private val dismissals: DiscoverDismissals,
+	private val db: MangaDatabase,
 ) : BaseViewModel() {
 
 	val isGrid = settings.observeAsStateFlow(
@@ -217,6 +222,12 @@ class ExploreViewModel @Inject constructor(
 	): List<ListModel> {
 		val result = ArrayList<ListModel>(sources.size + 3)
 		result += ExploreButtons(randomLoading, activePreset?.title)
+		val earliestStatsMs = runCatchingCancellable {
+			db.getStatsDao().getEarliestSessionTimestamp()
+		}.getOrNull()
+		if (WrapAvailability.isAvailableForUser(earliestStatsMs)) {
+			result += ExploreWrapBanner(WrapAvailability.WRAP_YEAR)
+		}
 		if (recommendation.isNotEmpty()) {
 			result += ListHeader(R.string.suggestions, R.string.more, R.id.nav_suggestions)
 			result += RecommendationsItem(recommendation.toRecommendationList())
@@ -248,14 +259,20 @@ class ExploreViewModel @Inject constructor(
 		LoadingState(),
 	)
 
-	private fun getSuggestionFlow() = isSuggestionsEnabled.mapLatest { isEnabled ->
-		if (isEnabled) {
-			runCatchingCancellable {
-				suggestionRepository.getRandomList(SUGGESTIONS_COUNT)
-			}.getOrDefault(emptyList())
-		} else {
-			emptyList()
-		}
+	private fun getSuggestionFlow() = combine(
+		isSuggestionsEnabled.mapLatest { isEnabled ->
+			if (isEnabled) {
+				runCatchingCancellable {
+					// More than shown: some of them may have been passed on since they were stored
+					suggestionRepository.getRandomList(SUGGESTIONS_COUNT * 2)
+				}.getOrDefault(emptyList())
+			} else {
+				emptyList()
+			}
+		},
+		dismissals.observe(),
+	) { list, dismissed ->
+		list.filterNot { dismissed.matches(it) }.take(SUGGESTIONS_COUNT)
 	}
 
 	private fun List<Manga>.toRecommendationList() = map { manga ->

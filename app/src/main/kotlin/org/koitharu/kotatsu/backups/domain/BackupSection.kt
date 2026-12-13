@@ -29,12 +29,34 @@ enum class BackupSection(
 	IDENTITY("identity"),
 	SOURCE_PRESETS("source_presets"),
 
+	/** Images erased in the reader: "never again" should survive changing phones. */
+	HIDDEN_IMAGES("hidden_images"),
+
+	/** What the reader said they are not interested in on the Explore screen. */
+	DISMISSED("dismissed"),
+
+	/** Highlights and notes made in the text reader. */
+	TEXT_HIGHLIGHTS("text_highlights"),
+
+	/** The look and flow settings the text reader keeps for single books ("Only for this book"). */
+	TEXT_BOOK_SETTINGS("text_book_settings"),
+
+	/** The font file the reader picked for the text reader: a binary entry, not JSON. */
+	READER_FONT("reader_font"),
 	;
 
 	companion object {
 
 		fun of(entry: ZipEntry): BackupSection? {
-			val name = entry.name.lowercase(Locale.ROOT)
+			if (entry.isDirectory) {
+				return null
+			}
+			// By file name alone: unzipping a backup and zipping it again usually puts it all in a folder,
+			// and which tool did that, or how hard it compressed, makes no difference to what is inside
+			val name = entry.name.replace('\\', '/')
+				.substringAfterLast('/')
+				.removeSuffix(".json")
+				.lowercase(Locale.ROOT)
 			return entries.find { x -> x.entryName == name }
 		}
 	}

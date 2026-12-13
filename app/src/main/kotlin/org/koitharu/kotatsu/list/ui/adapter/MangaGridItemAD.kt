@@ -5,6 +5,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup
 import androidx.appcompat.R as appcompatR
 import androidx.core.graphics.ColorUtils
+import android.view.View
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.hannesdorfmann.adapterdelegates4.dsl.adapterDelegateViewBinding
@@ -21,9 +22,17 @@ import org.koitharu.kotatsu.list.ui.model.MangaGridModel
 import org.koitharu.kotatsu.list.ui.model.MangaListModel
 import org.koitharu.kotatsu.list.ui.size.ItemSizeResolver
 
+// A separate overload rather than a defaulted parameter: callers pass the click listener as a trailing lambda,
+// which would otherwise bind to the new last parameter.
 fun mangaGridItemAD(
 	sizeResolver: ItemSizeResolver,
 	clickListener: OnListItemClickListener<MangaListModel>,
+) = mangaGridItemAD(sizeResolver, clickListener, null)
+
+fun mangaGridItemAD(
+	sizeResolver: ItemSizeResolver,
+	clickListener: OnListItemClickListener<MangaListModel>,
+	onDismissClick: ((MangaListModel, View) -> Unit)?,
 ) = adapterDelegateViewBinding<MangaGridModel, ListModel, ItemMangaGridBinding>(
 	{ inflater, parent -> ItemMangaGridBinding.inflate(inflater, parent, false) },
 ) {
@@ -42,6 +51,13 @@ fun mangaGridItemAD(
 		binding.textViewTitle
 	}
 	sizeResolver.attachToView(itemView, titleView, binding.progressView)
+	// Opt-in: only Explore passes a callback. The button consumes its own touches, so the card's click
+	// and long-press never see them.
+	binding.buttonDismiss.isVisible = onDismissClick != null
+	if (onDismissClick != null) {
+		binding.buttonDismiss.setTooltipCompat(R.string.not_interested)
+		binding.buttonDismiss.setOnClickListener { onDismissClick(item, it) }
+	}
 
 	binding.viewScrim.isVisible = isTitleOverCover
 
@@ -74,6 +90,8 @@ fun mangaGridItemAD(
 		itemView.setTooltipCompat(item.getSummary(context))
 		titleView.text = item.title
 		binding.progressView.setProgress(item.progress, PAYLOAD_PROGRESS_CHANGED in payloads)
+		// The dismiss button takes the corner the progress ring would use
+		if (onDismissClick != null) binding.progressView.isVisible = false
 		with(binding.iconsView) {
 			clearIcons()
 			if (item.isPinned) addIcon(R.drawable.ic_pin_small)

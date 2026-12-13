@@ -12,6 +12,15 @@ plugins {
 	id 'io.sentry.android.gradle'
 }
 
+// Reads a credential from local.properties, falling back to an environment variable for CI.
+//
+// Properties.load only splits on the first '=', so a base64 token's '=' padding survives untouched
+// and needs no quoting. Quotes would in fact become part of the value, so they are stripped here -
+// along with stray whitespace - to make that paste mistake harmless instead of silently wrong.
+// The key parsers downloaded by the official builds have to be signed with. Its other half is a secret of the
+// parsers repository, PARSERS_SIGNING_KEY.
+def parsersBundlePublicKey = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA4WroqfxGfT+ObvS1ZrFVeTv3fV5kpS6j2CofE+USn0HsGaHAe0t70RdjBlNhOEDCyF8c/49w4S2IXQYpU5paA=='
+
 def readSecret = { String fileKey, String envKey ->
 	def props = new Properties()
 	def file = rootProject.file('local.properties')
@@ -40,9 +49,16 @@ android {
 		applicationId 'io.github.toto.kotatsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 1100
-		versionName = '9.2.1'
+		versionCode = 2051
+        versionName = '9.9.0'
 		generatedDensities = []
+		ndk {
+			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
+			// through Android's ARM translation, so the x86 copies of every native library were
+			// megabytes of download nobody needed. 32-bit armeabi-v7a is kept for compatibility while
+			// its ONNX Runtime binary is excluded below (Read Aloud is 64-bit only).
+			abiFilters 'armeabi-v7a', 'arm64-v8a'
+		}
 		testInstrumentationRunner 'org.koitharu.kotatsu.HiltTestRunner'
 
 		ksp {
@@ -68,6 +84,20 @@ android {
 		def appLinkHost = 'yomito.foo.ng'
 		manifestPlaceholders = [appLinkHost: appLinkHost]
 		buildConfigField 'String', 'APP_LINK_HOST', "\"${appLinkHost}\""
+
+		// Where parsers newer than the ones built in are published, and the public half of the key they are signed
+		// with: see docs/BUNDLE.md in the parsers repository. Whoever holds the private half can run code in every
+		// installed copy of this app, so a fork must set both to its own, with `parsers_bundle_url` and
+		// `parsers_bundle_key` in local.properties or PARSERS_BUNDLE_URL and PARSERS_BUNDLE_KEY in the
+		// environment, or set the key to `none` to take no parsers from anywhere.
+		def parsersBundleUrl = readSecret('parsers_bundle_url', 'PARSERS_BUNDLE_URL')
+			?: 'https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/releases/download/parsers-bundle'
+		def parsersBundleKey = readSecret('parsers_bundle_key', 'PARSERS_BUNDLE_KEY') ?: parsersBundlePublicKey
+		if (parsersBundleKey == 'none') {
+			parsersBundleKey = ''
+		}
+		buildConfigField 'String', 'PARSERS_BUNDLE_URL', "\"${parsersBundleUrl}\""
+		buildConfigField 'String', 'PARSERS_BUNDLE_KEY', "\"${parsersBundleKey}\""
 	}
 
 	signingConfigs {
@@ -103,13 +133,20 @@ android {
 		viewBinding true
 		buildConfig true
 		compose true
+		aidl true
 	}
 
 	packagingOptions {
+		jniLibs {
+			// Offline neural TTS (ONNX Runtime) is 64-bit only; keep 32-bit ONNX excluded even if armeabi-v7a is enabled.
+			excludes += ['**/armeabi-v7a/libonnxruntime*.so']
+		}
 		resources {
 			excludes += [
 				'META-INF/README.md',
-				'META-INF/NOTICE.md'
+				'META-INF/NOTICE.md',
+				'DebugProbesKt.bin',
+				'kotlin-tooling-metadata.json'
 			]
 		}
 	}
@@ -200,6 +237,8 @@ sentry {
 dependencies {
 	def parsersVersion = libs.versions.parsers.get()
 	if (System.properties.containsKey('parsersVersionOverride')) {
+		// usage:
+		// -DparsersVersionOverride=$(curl -s https://api.github.com/repos/Kotatsu-Redo/kotatsu-parsers-redo/commits/master -H "Accept: application/vnd.github.sha" | cut -c -10)
 		parsersVersion = System.getProperty('parsersVersionOverride')
 	}
 
@@ -268,15 +307,16 @@ dependencies {
 	implementation libs.coil.gif
 	implementation libs.coil.svg
 	implementation libs.avif.decoder
+	implementation libs.jxl.coder
 	implementation libs.ssiv
 	implementation libs.disk.lru.cache
 	implementation libs.markwon
-	implementation libs.kizzyrpc
 
 	implementation libs.acra.dialog
 	implementation libs.sentry.android
 
 	implementation libs.conscrypt.android
+	implementation libs.onnxruntime.android
 
 	debugImplementation libs.leakcanary.android
 	nightlyImplementation libs.leakcanary.android

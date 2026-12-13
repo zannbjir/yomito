@@ -174,7 +174,7 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_favorite"
-                    style="@style/Widget.Kotatsu.Chip.Dropdown"
+                    style="?attr/detailsFavoriteChipStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="16dp"
@@ -183,6 +183,18 @@
                     app:layout_constraintStart_toEndOf="@id/imageView_cover"
                     app:layout_constraintTop_toBottomOf="@id/textView_subtitle"
                     tools:text="@string/add_to_favourites" />
+
+				<!-- Hidden until a rating is being loaded: with the community features off, none ever is. -->
+				<com.google.android.material.loadingindicator.LoadingIndicator
+					android:id="@+id/loadingIndicator_community"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:layout_marginStart="12dp"
+					android:layout_marginTop="6dp"
+					android:visibility="gone"
+					app:indicatorSize="24dp"
+					app:layout_constraintStart_toEndOf="@id/imageView_cover"
+					app:layout_constraintTop_toBottomOf="@id/chip_favorite" />
 
                 <!--
                     Reader rating: this app's own users rating for themselves. Sits with the favourite

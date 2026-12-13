@@ -42,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
@@ -172,9 +171,7 @@ private fun FloatingNavItemsSurface(
 	onItemReselected: (Int) -> Unit,
 ) {
 	Surface(
-		modifier = Modifier
-			.shadow(8.dp, RoundedCornerShape(50))
-			.wrapContentWidth(),
+		modifier = Modifier.wrapContentWidth(),
 		shape = RoundedCornerShape(50),
 		color = Color(colors.container),
 		contentColor = MaterialTheme.colorScheme.onSurface,
@@ -244,7 +241,6 @@ private fun FloatingContinueButton(
 		shape = CircleShape,
 		color = container,
 		contentColor = content,
-		shadowElevation = 8.dp,
 		modifier = Modifier
 			.size(56.dp)
 			.semantics { contentDescription = label },
@@ -331,7 +327,14 @@ private fun FloatingNavItem(
 					color = content,
 					style = MaterialTheme.typography.labelMedium,
 					maxLines = 1,
-					modifier = Modifier.padding(start = 8.dp),
+					// The badge hangs off the icon without taking up any room of its own, so a wide one needs the gap
+						modifier = Modifier.padding(
+							start = when {
+								item.badgeCount > 99 -> 22.dp
+								item.badgeCount > 9 -> 16.dp
+								else -> 8.dp
+							},
+						),
 				)
 			}
 		}
