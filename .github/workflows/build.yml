@@ -1,3 +1,4 @@
+
 name: Build APK
 
 on:
@@ -17,6 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -26,17 +28,31 @@ jobs:
           distribution: "temurin"
           cache: gradle
 
+      # Decode Base64 keystore
       - name: Decode Keystore
         env:
-          KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_FILE }}
         run: |
-          if [ -n "$KEYSTORE_FILE" ]; then
-            echo "$KEYSTORE_FILE" | base64 -d > app/release.keystore
+          set -euo pipefail
+
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Keystore secret is empty!"
+            exit 1
           fi
 
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+
+          if [ ! -s app/release.keystore ]; then
+            echo "Keystore file is empty!"
+            exit 1
+          fi
+
+          chmod 600 app/release.keystore
+
+      # Build APK
       - name: Build Debug & Release APKs
         env:
-          KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+          KEYSTORE_FILE: ${{ github.workspace }}/app/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
