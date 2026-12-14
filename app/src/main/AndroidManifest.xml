@@ -390,6 +390,10 @@
 			android:label="@string/wrap"
 			android:theme="@style/Theme.Kotatsu.Wrap" />
 		<activity
+			android:name="org.koitharu.kotatsu.poster.ui.PosterEditorActivity"
+			android:exported="false"
+			android:label="@string/poster_title" />
+		<activity
 			android:name="org.koitharu.kotatsu.alternatives.ui.AlternativesActivity"
 			android:label="@string/alternatives" />
 		<activity

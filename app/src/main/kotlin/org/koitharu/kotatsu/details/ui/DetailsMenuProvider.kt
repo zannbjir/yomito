@@ -28,6 +28,7 @@ import org.koitharu.kotatsu.core.util.ext.isHttpUrl
 import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.observeEvent
 import org.koitharu.kotatsu.local.data.hasPdfExtension
+import org.koitharu.kotatsu.poster.ui.PosterEditorActivity
 
 private const val EPUB_MIME_TYPE = "application/epub+zip"
 
@@ -154,6 +155,10 @@ class DetailsMenuProvider(
 
 			R.id.action_stats -> {
 				router.showStatisticSheet(manga)
+			}
+
+			R.id.action_make_poster -> {
+				activity.startActivity(PosterEditorActivity.newIntent(activity, manga))
 			}
 
 			R.id.action_scrobbling -> {

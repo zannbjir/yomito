@@ -1760,4 +1760,19 @@ Optional — skip it and you appear as anon.</string>
 <string name="widget_stats_minutes_short">%1$d min</string>
 <string name="widget_stats_today">Today</string>
 <string name="widget_stats_week">Last 7 days</string>
+	<!-- Poster Komik -->
+	<string name="poster_title">Poster editor</string>
+	<string name="poster_make">Make poster</string>
+	<string name="poster_tab_arrange">Arrange</string>
+	<string name="poster_width">Width</string>
+	<string name="poster_rotate">Rotate</string>
+	<string name="poster_tilt_horizontal">Tilt left-right</string>
+	<string name="poster_tilt_vertical">Tilt up-down</string>
+	<string name="poster_elevation">Floating height</string>
+	<string name="poster_remove_card">Remove card</string>
+	<string name="poster_shuffle">Shuffle</string>
+	<string name="poster_rearrange">Re-arrange</string>
+	<string name="poster_no_selection">Tap a card to edit it.</string>
+	<string name="poster_selected">Card %1$d of %2$d</string>
+	<string name="redo">Redo</string>
 </resources>

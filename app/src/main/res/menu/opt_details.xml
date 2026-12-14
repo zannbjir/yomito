@@ -58,6 +58,12 @@
 		app:showAsAction="never" />
 
 	<item
+		android:id="@+id/action_make_poster"
+		android:orderInCategory="50"
+		android:title="@string/poster_make"
+		app:showAsAction="never" />
+
+	<item
 		android:id="@+id/action_related"
 		android:orderInCategory="50"
 		android:title="@string/find_similar"

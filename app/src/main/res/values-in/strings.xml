@@ -1699,4 +1699,19 @@
         <item quantity="one">%1$d manga yang rutin diperbarui tidak memiliki bab baru selama lebih dari 4 minggu</item>
         <item quantity="other">%1$d manga yang rutin diperbarui tidak memiliki bab baru selama lebih dari 4 minggu</item>
     </plurals>
+	<!-- Poster Komik -->
+	<string name="poster_title">Editor poster</string>
+	<string name="poster_make">Buat Poster</string>
+	<string name="poster_tab_arrange">Susun</string>
+	<string name="poster_width">Lebar</string>
+	<string name="poster_rotate">Putar</string>
+	<string name="poster_tilt_horizontal">Miring kiri-kanan</string>
+	<string name="poster_tilt_vertical">Miring atas-bawah</string>
+	<string name="poster_elevation">Tinggi melayang</string>
+	<string name="poster_remove_card">Hapus kartu</string>
+	<string name="poster_shuffle">Acak</string>
+	<string name="poster_rearrange">Susun ulang</string>
+	<string name="poster_no_selection">Ketuk kartu untuk mengeditnya.</string>
+	<string name="poster_selected">Kartu %1$d dari %2$d</string>
+	<string name="redo">Ulangi</string>
 </resources>
