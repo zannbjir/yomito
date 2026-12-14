@@ -1,0 +1,64 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      description:
+        description: "Deskripsi singkat (opsional)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: gradle
+
+      - name: Decode Keystore
+        run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
+        if: secrets.KEYSTORE_FILE != ''
+
+      - name: Build Debug & Release APKs
+        run: ./gradlew assembleDebug assembleRelease
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Clean up keystore
+        run: rm -f app/release.keystore
+        if: always()
+
+      - name: Add Build Summary
+        if: always()
+        run: |
+          DEBUG_SIZE=$(du -h app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | cut -f1 || echo "N/A")
+          RELEASE_SIZE=$(du -h app/build/outputs/apk/release/app-release.apk 2>/dev/null | cut -f1 || echo "N/A")
+          DATE=$(TZ=Asia/Jakarta date +"%d %b %Y - %H:%M WIB")
+          {
+            echo "### ✅ Build selesai"
+            echo ""
+            echo "**Debug APK:** \`$DEBUG_SIZE\`"
+            echo ""
+            echo "**Release APK:** \`$RELEASE_SIZE\`"
+            echo ""
+            echo "**Waktu:** $DATE"
+          } >> $GITHUB_STEP_SUMMARY

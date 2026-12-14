@@ -64,6 +64,13 @@
 		app:showAsAction="never" />
 
 	<item
+		android:id="@+id/action_make_studio"
+		android:orderInCategory="50"
+		android:title="@string/studio_make"
+		android:visible="false"
+		app:showAsAction="never" />
+
+	<item
 		android:id="@+id/action_related"
 		android:orderInCategory="50"
 		android:title="@string/find_similar"

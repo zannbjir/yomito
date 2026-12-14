@@ -394,6 +394,10 @@
 			android:exported="false"
 			android:label="@string/poster_title" />
 		<activity
+			android:name="org.koitharu.kotatsu.studio.ui.StudioActivity"
+			android:exported="false"
+			android:label="@string/studio_title" />
+		<activity
 			android:name="org.koitharu.kotatsu.alternatives.ui.AlternativesActivity"
 			android:label="@string/alternatives" />
 		<activity
