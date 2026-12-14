@@ -56,7 +56,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleDebug assembleRelease
+        run: ./gradlew --max-workers=1 assembleDebug assembleRelease
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
