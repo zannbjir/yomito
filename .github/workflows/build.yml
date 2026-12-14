@@ -27,8 +27,12 @@ jobs:
           cache: gradle
 
       - name: Decode Keystore
-        if: secrets.KEYSTORE_FILE != ''
-        run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
+        env:
+          KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+        run: |
+          if [ -n "$KEYSTORE_FILE" ]; then
+            echo "$KEYSTORE_FILE" | base64 -d > app/release.keystore
+          fi
 
       - name: Build Debug & Release APKs
         env:
