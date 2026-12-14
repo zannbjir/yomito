@@ -1,6 +1,10 @@
 name: Build APK
 
 on:
+  push:
+    branches:
+      - devel
+      - sync-upstream
   workflow_dispatch:
     inputs:
       description:
@@ -23,10 +27,15 @@ jobs:
           cache: gradle
 
       - name: Decode Keystore
-        run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
         if: secrets.KEYSTORE_FILE != ''
+        run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
 
       - name: Build Debug & Release APKs
+        env:
+          KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleDebug assembleRelease
 
       - name: Upload Debug APK Artifact
@@ -44,21 +53,5 @@ jobs:
           retention-days: 30
 
       - name: Clean up keystore
+        if: always()
         run: rm -f app/release.keystore
-        if: always()
-
-      - name: Add Build Summary
-        if: always()
-        run: |
-          DEBUG_SIZE=$(du -h app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | cut -f1 || echo "N/A")
-          RELEASE_SIZE=$(du -h app/build/outputs/apk/release/app-release.apk 2>/dev/null | cut -f1 || echo "N/A")
-          DATE=$(TZ=Asia/Jakarta date +"%d %b %Y - %H:%M WIB")
-          {
-            echo "### ✅ Build selesai"
-            echo ""
-            echo "**Debug APK:** \`$DEBUG_SIZE\`"
-            echo ""
-            echo "**Release APK:** \`$RELEASE_SIZE\`"
-            echo ""
-            echo "**Waktu:** $DATE"
-          } >> $GITHUB_STEP_SUMMARY
