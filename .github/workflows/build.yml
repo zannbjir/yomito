@@ -1,0 +1,140 @@
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Pilih versi APK yang ingin dibuat"
+        required: true
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+          - both
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.build_type }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      # =========================
+      # CHECKOUT
+      # =========================
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # =========================
+      # JAVA SETUP
+      # =========================
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+          cache: gradle
+
+      - name: Grant Gradle Permission
+        run: chmod +x gradlew
+
+      # =========================
+      # DECODE KEYSTORE
+      # Only for Release / Both
+      # =========================
+      - name: Decode Keystore
+        if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_FILE }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_FILE secret is empty!"
+            exit 1
+          fi
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+
+          if [ ! -s app/release.keystore ]; then
+            echo "::error::Keystore file is empty!"
+            exit 1
+          fi
+
+          chmod 600 app/release.keystore
+          echo "Keystore successfully prepared."
+
+      # =========================
+      # BUILD DEBUG
+      # =========================
+      - name: Build Debug APK
+        if: ${{ inputs.build_type == 'debug' || inputs.build_type == 'both' }}
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --max-workers=1 \
+            assembleDebug
+
+      - name: Upload Debug APK
+        if: ${{ inputs.build_type == 'debug' || inputs.build_type == 'both' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yomito-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # =========================
+      # BUILD RELEASE
+      # =========================
+      - name: Build Release APK
+        if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/app/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --max-workers=1 \
+            assembleRelease
+
+      - name: Upload Release APK
+        if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yomito-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # =========================
+      # BUILD SUMMARY
+      # =========================
+      - name: Build Summary
+        if: success()
+        run: |
+          {
+            echo "## Yomito Build Successful"
+            echo ""
+            echo "**Branch:** $GITHUB_REF_NAME"
+            echo ""
+            echo "**Build type:** ${{ inputs.build_type }}"
+            echo ""
+            echo "**Commit:** $GITHUB_SHA"
+            echo ""
+            echo "APK tersedia di bagian Artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # =========================
+      # CLEANUP
+      # =========================
+      - name: Cleanup Keystore
+        if: always()
+        run: rm -f app/release.keystore
