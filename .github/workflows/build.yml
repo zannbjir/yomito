@@ -1,11 +1,11 @@
 
-name: Build APK
+name: Build Android APK
 
 on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: "Pilih varian APK"
+        description: "Pilih versi APK yang ingin dibuat"
         required: true
         type: choice
         default: debug
@@ -19,38 +19,68 @@ permissions:
 
 jobs:
   build:
+    name: Build ${{ inputs.build_type }}
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 60
 
-      - uses: actions/setup-java@v4
+    steps:
+      # =========================
+      # CHECKOUT
+      # =========================
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # =========================
+      # JAVA SETUP
+      # =========================
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
           java-version: "17"
           distribution: temurin
           cache: gradle
 
-      - name: Grant execute permission
+      - name: Grant Gradle Permission
         run: chmod +x gradlew
 
+      # =========================
+      # DECODE KEYSTORE
+      # Only for Release / Both
+      # =========================
       - name: Decode Keystore
         if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_FILE }}
         run: |
           set -euo pipefail
+
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_FILE secret is empty."
+            echo "::error::KEYSTORE_FILE secret is empty!"
             exit 1
           fi
+
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
-          test -s app/release.keystore
+
+          if [ ! -s app/release.keystore ]; then
+            echo "::error::Keystore file is empty!"
+            exit 1
+          fi
+
           chmod 600 app/release.keystore
+          echo "Keystore successfully prepared."
 
-      - name: Build Debug
+      # =========================
+      # BUILD DEBUG
+      # =========================
+      - name: Build Debug APK
         if: ${{ inputs.build_type == 'debug' || inputs.build_type == 'both' }}
-        run: ./gradlew --no-daemon --max-workers=1 assembleDebug
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --max-workers=1 \
+            assembleDebug
 
-      - name: Upload Debug
+      - name: Upload Debug APK
         if: ${{ inputs.build_type == 'debug' || inputs.build_type == 'both' }}
         uses: actions/upload-artifact@v4
         with:
@@ -59,16 +89,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build Release
+      # =========================
+      # BUILD RELEASE
+      # =========================
+      - name: Build Release APK
         if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/app/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --max-workers=1 assembleRelease
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --max-workers=1 \
+            assembleRelease
 
-      - name: Upload Release
+      - name: Upload Release APK
         if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
         uses: actions/upload-artifact@v4
         with:
@@ -77,6 +114,27 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Clean up keystore
+      # =========================
+      # BUILD SUMMARY
+      # =========================
+      - name: Build Summary
+        if: success()
+        run: |
+          {
+            echo "## Yomito Build Successful"
+            echo ""
+            echo "**Branch:** $GITHUB_REF_NAME"
+            echo ""
+            echo "**Build type:** ${{ inputs.build_type }}"
+            echo ""
+            echo "**Commit:** $GITHUB_SHA"
+            echo ""
+            echo "APK tersedia di bagian Artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # =========================
+      # CLEANUP
+      # =========================
+      - name: Cleanup Keystore
         if: always()
         run: rm -f app/release.keystore
