@@ -3,9 +3,15 @@ name: Build APK
 on:
   workflow_dispatch:
     inputs:
-      description:
-        description: "Deskripsi singkat (opsional)"
+      build_type:
+        description: "Tipe build"
         required: false
+        default: "both"
+        type: choice
+        options:
+          - both
+          - debug
+          - release
   push:
     branches:
       - devel
@@ -30,13 +36,30 @@ jobs:
         run: chmod +x gradlew
 
       - name: Decode Keystore
-        run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
-        if: secrets.KEYSTORE_FILE != ''
-
-      - name: Build Debug & Release APKs
-        run: ./gradlew --no-daemon --max-workers=1 assembleDebug assembleRelease
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
+            echo "Keystore decoded"
+          else
+            echo "KEYSTORE_FILE secret is not set; release build will not be signed"
+          fi
         env:
-          KEYSTORE_FILE: release.keystore
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_FILE }}
+
+      - name: Build APKs
+        run: |
+          BUILD_TYPE="${{ inputs.build_type || 'both' }}"
+          case "$BUILD_TYPE" in
+            debug)   TASKS="assembleDebug" ;;
+            release) TASKS="assembleRelease" ;;
+            *)       TASKS="assembleDebug assembleRelease" ;;
+          esac
+          echo "build_type=$BUILD_TYPE tasks=$TASKS"
+          if [ -f app/release.keystore ]; then
+            export KEYSTORE_FILE=release.keystore
+          fi
+          ./gradlew --no-daemon --max-workers=1 $TASKS
+        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -46,7 +69,7 @@ jobs:
         with:
           name: yomito-debug
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload Release APK Artifact
@@ -54,7 +77,7 @@ jobs:
         with:
           name: yomito-release
           path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Clean up keystore
@@ -71,6 +94,8 @@ jobs:
             echo "### ✅ Build selesai"
             echo ""
             echo "**Branch:** $GITHUB_REF_NAME"
+            echo ""
+            echo "**Tipe:** ${{ inputs.build_type || 'both' }}"
             echo ""
             echo "**Debug APK:** \`$DEBUG_SIZE\`"
             echo ""
