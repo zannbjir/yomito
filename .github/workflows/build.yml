@@ -26,12 +26,15 @@ jobs:
           distribution: "temurin"
           cache: gradle
 
+      - name: Grant Gradle Permission
+        run: chmod +x gradlew
+
       - name: Decode Keystore
         run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
         if: secrets.KEYSTORE_FILE != ''
 
       - name: Build Debug & Release APKs
-        run: ./gradlew assembleDebug assembleRelease
+        run: ./gradlew --no-daemon --max-workers=1 assembleDebug assembleRelease
         env:
           KEYSTORE_FILE: release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -41,15 +44,17 @@ jobs:
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: yomito-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-release
-          path: app/build/outputs/apk/release/app-release.apk
+          name: yomito-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Clean up keystore
@@ -59,15 +64,19 @@ jobs:
       - name: Add Build Summary
         if: always()
         run: |
-          DEBUG_SIZE=$(du -h app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | cut -f1 || echo "N/A")
-          RELEASE_SIZE=$(du -h app/build/outputs/apk/release/app-release.apk 2>/dev/null | cut -f1 || echo "N/A")
+          DEBUG_SIZE=$(du -h app/build/outputs/apk/debug/*.apk 2>/dev/null | cut -f1 | head -n 1 || echo "N/A")
+          RELEASE_SIZE=$(du -h app/build/outputs/apk/release/*.apk 2>/dev/null | cut -f1 | head -n 1 || echo "N/A")
           DATE=$(TZ=Asia/Jakarta date +"%d %b %Y - %H:%M WIB")
           {
             echo "### ✅ Build selesai"
+            echo ""
+            echo "**Branch:** $GITHUB_REF_NAME"
             echo ""
             echo "**Debug APK:** \`$DEBUG_SIZE\`"
             echo ""
             echo "**Release APK:** \`$RELEASE_SIZE\`"
             echo ""
             echo "**Waktu:** $DATE"
+            echo ""
+            echo "APK tersedia di bagian **Artifacts**."
           } >> $GITHUB_STEP_SUMMARY
