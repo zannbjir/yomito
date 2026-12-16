@@ -1777,7 +1777,7 @@ Optional — skip it and you appear as anon.</string>
 	<string name="redo">Redo</string>
 	<!-- Yomito Poster Studio -->
 	<string name="studio_title">Poster studio</string>
-	<string name="studio_make">Make poster studio</string>
+	<string name="studio_make">Make poster</string>
 	<string name="studio_mode_cards">Cards</string>
 	<string name="studio_mode_poster">Poster</string>
 	<string name="studio_shape_story">9:16</string>

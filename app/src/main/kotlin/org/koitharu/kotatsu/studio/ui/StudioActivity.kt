@@ -46,9 +46,8 @@ import java.io.File
 import javax.inject.Inject
 
 /**
- * Host of the Yomito Poster Studio, following [org.koitharu.kotatsu.poster.ui.PosterEditorActivity]:
- * themed Compose content over the studio document, with the renderer constructed here and the
- * covers loaded through [StudioViewModel].
+ * Host of the Yomito Poster Studio: themed Compose content over the studio document, with the
+ * renderer constructed here and the covers loaded through [StudioViewModel].
  *
  * Export runs in [lifecycleScope] so a rotation does not kill a half-written video; the progress
  * dialog is driven by the same state.

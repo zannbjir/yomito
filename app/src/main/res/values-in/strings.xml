@@ -1716,7 +1716,7 @@
 	<string name="redo">Ulangi</string>
 	<!-- Yomito Poster Studio -->
 	<string name="studio_title">Studio poster</string>
-	<string name="studio_make">Buat Poster Studio</string>
+	<string name="studio_make">Buat Poster</string>
 	<string name="studio_mode_cards">Kartu</string>
 	<string name="studio_mode_poster">Poster</string>
 	<string name="studio_shape_story">9:16</string>

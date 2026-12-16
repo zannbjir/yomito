@@ -28,7 +28,6 @@ import org.koitharu.kotatsu.core.util.ext.isHttpUrl
 import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.observeEvent
 import org.koitharu.kotatsu.local.data.hasPdfExtension
-import org.koitharu.kotatsu.poster.ui.PosterEditorActivity
 import org.koitharu.kotatsu.studio.ui.StudioActivity
 
 private const val EPUB_MIME_TYPE = "application/epub+zip"
@@ -97,7 +96,6 @@ class DetailsMenuProvider(
 		menu.findItem(R.id.action_alternatives).isVisible = manga?.source != LocalMangaSource
 		menu.findItem(R.id.action_replace_source).isVisible = manga?.source != LocalMangaSource
 		menu.findItem(R.id.action_shortcut).isVisible = appShortcutManager.isPinShortcutSupported
-		menu.findItem(R.id.action_make_poster).isVisible = manga != null
 		menu.findItem(R.id.action_make_studio).isVisible = manga != null
 		menu.findItem(R.id.action_scrobbling).isVisible = viewModel.isScrobblingAvailable
 		menu.findItem(R.id.action_online).isVisible = viewModel.remoteManga.value != null
@@ -158,10 +156,6 @@ class DetailsMenuProvider(
 
 			R.id.action_stats -> {
 				router.showStatisticSheet(manga)
-			}
-
-			R.id.action_make_poster -> {
-				activity.startActivity(PosterEditorActivity.newIntent(activity, manga))
 			}
 
 			R.id.action_make_studio -> {

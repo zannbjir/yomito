@@ -6,6 +6,10 @@ on:
       description:
         description: "Deskripsi singkat (opsional)"
         required: false
+  push:
+    branches:
+      - devel
+      - sync-upstream
 
 permissions:
   contents: read
@@ -28,6 +32,11 @@ jobs:
 
       - name: Build Debug & Release APKs
         run: ./gradlew assembleDebug assembleRelease
+        env:
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
