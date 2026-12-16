@@ -30,8 +30,12 @@ jobs:
         run: chmod +x gradlew
 
       - name: Decode Keystore
-        run: echo "${{ secrets.KEYSTORE_FILE }}" | base64 -d > app/release.keystore
-        if: secrets.KEYSTORE_FILE != ''
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_FILE }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
+          fi
 
       - name: Build Debug & Release APKs
         run: ./gradlew --no-daemon --max-workers=1 assembleDebug assembleRelease
