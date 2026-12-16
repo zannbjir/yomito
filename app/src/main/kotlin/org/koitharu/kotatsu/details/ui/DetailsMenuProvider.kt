@@ -96,7 +96,7 @@ class DetailsMenuProvider(
 		menu.findItem(R.id.action_alternatives).isVisible = manga?.source != LocalMangaSource
 		menu.findItem(R.id.action_replace_source).isVisible = manga?.source != LocalMangaSource
 		menu.findItem(R.id.action_shortcut).isVisible = appShortcutManager.isPinShortcutSupported
-		menu.findItem(R.id.action_make_studio).isVisible = manga != null
+		menu.findItem(R.id.action_make_studio).isVisible = false
 		menu.findItem(R.id.action_scrobbling).isVisible = viewModel.isScrobblingAvailable
 		menu.findItem(R.id.action_online).isVisible = viewModel.remoteManga.value != null
 		menu.findItem(R.id.action_stats).isVisible = viewModel.isStatsAvailable.value
