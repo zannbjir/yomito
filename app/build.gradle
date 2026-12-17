@@ -46,11 +46,11 @@ android {
 	}
 
 	defaultConfig {
-		applicationId 'io.github.jir.kotatsu'
+		applicationId 'io.github.toto.kotatsu'
 		minSdk = 23
 		targetSdk = 37
-		versionCode = 2052
-        versionName = '9.9.1'
+		versionCode = 1110
+        versionName = '9.2.2'
 		generatedDensities = []
 		ndk {
 			// ARM only. x86 and x86_64 devices - Intel Chromebooks, emulators, BlueStacks - run these
