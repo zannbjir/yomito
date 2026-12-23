@@ -32,3 +32,9 @@
 _cadangan/
 .bcode/
 /app/release
+# Local junk / logs / dev artifacts
+*.log
+*.apk
+.superpowers/
+hs_err_pid*.log
+replay_pid*.log
