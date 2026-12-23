@@ -206,7 +206,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 				context = this,
 				router = router,
 				viewModel = viewModel,
-				isCommunityEnabled = { communitySettings.isEnabled },
+				isCommunityEnabled = { isCommunityEnabled },
 				unreadRepliesCount = { unreadRepliesCount },
 				canShowMyCommentsInBar = ::canShowMyCommentsInSearchBar,
 				onMyCommentsMenuPrepared = { visible, shownInBar, unread ->
@@ -232,7 +232,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			val w = v.width
 			if (w != lastSearchBarWidth) {
 				lastSearchBarWidth = w
-				if (communitySettings.isEnabled) {
+				if (isCommunityEnabled) {
 					invalidateOptionsMenu()
 				}
 			}
